@@ -1,7 +1,7 @@
 import type { CourseLevel } from "@/generated/prisma/client";
 import Link from "next/link";
 
-import { courseLevelSlugs } from "@/lib/courses/constants";
+import { courseLevelSlugs, FOUNDATION_COURSE_CATEGORY } from "@/lib/courses/constants";
 import type { CoursesListData } from "@/lib/courses/types";
 import { courseQueryParams } from "@/lib/courses/utils";
 import type { CourseListQuery } from "@/lib/courses/validation";
@@ -10,34 +10,52 @@ import { cn } from "@/lib/utils";
 export default function CourseLevelTabs({
   query,
   levels,
+  categories,
 }: {
   query: CourseListQuery;
   levels: CoursesListData["levels"];
+  categories: CoursesListData["categories"];
 }) {
-  if (!levels.length) return null;
-
   const totalCount = levels.reduce((sum, level) => sum + level.count, 0);
+  const foundationActive =
+    query.category?.toLowerCase() === FOUNDATION_COURSE_CATEGORY.toLowerCase();
+  const foundationCount = categories.reduce(
+    (count, category) => category.value.toLowerCase() === FOUNDATION_COURSE_CATEGORY.toLowerCase()
+      ? count + category.count
+      : count,
+    0,
+  );
+  const foundationParams = courseQueryParams(query, { remove: "level", page: 1 });
+  foundationParams.set("category", FOUNDATION_COURSE_CATEGORY);
+  const levelQuery = foundationActive ? { ...query, category: undefined } : query;
 
   return (
     <div className="flex flex-wrap items-center justify-center gap-2.5">
       <LevelTab
-        href={levelHref(query)}
+        href={levelHref(levelQuery)}
         label="সব কোর্সসমূহ"
         count={totalCount}
-        active={!query.level}
+        active={!query.level && !foundationActive}
       />
       {levels.map((level) => {
         const slug = courseLevelSlugs[level.value as CourseLevel];
         return (
           <LevelTab
             key={level.value}
-            href={levelHref(query, slug)}
+            href={levelHref(levelQuery, slug)}
             label={level.label}
             count={level.count}
-            active={query.level === slug}
+            active={query.level === slug && !foundationActive}
           />
         );
       })}
+      <LevelTab
+        href={`/courses?${foundationParams}`}
+        label={FOUNDATION_COURSE_CATEGORY}
+        count={foundationCount}
+        active={foundationActive}
+      />
+      <LevelTab href="/counselling" label="Study Planning & Counselling" active={false} />
     </div>
   );
 }
@@ -50,7 +68,7 @@ function LevelTab({
 }: {
   href: string;
   label: string;
-  count: number;
+  count?: number;
   active: boolean;
 }) {
   return (
@@ -65,14 +83,14 @@ function LevelTab({
       )}
     >
       {label}
-      <span
+      {count !== undefined && <span
         className={cn(
           "rounded-full px-1.5 py-0.5 text-[11px] font-bold",
           active ? "bg-white/20 text-white" : "bg-navy/8 text-navy/60",
         )}
       >
         {count}
-      </span>
+      </span>}
     </Link>
   );
 }

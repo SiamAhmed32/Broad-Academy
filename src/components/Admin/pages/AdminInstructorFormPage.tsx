@@ -36,6 +36,7 @@ type InstructorForm = {
   featured: boolean;
   status: "ACTIVE" | "INACTIVE" | "DRAFT";
   memberType: "INSTRUCTOR" | "MENTOR";
+  institution: string;
   facebookUrl: string;
   youtubeUrl: string;
 };
@@ -61,6 +62,7 @@ const emptyForm: InstructorForm = {
   featured: false,
   status: "ACTIVE",
   memberType: "INSTRUCTOR",
+  institution: "",
   facebookUrl: "",
   youtubeUrl: "",
 };
@@ -88,6 +90,7 @@ function toForm(data: Record<string, unknown>): InstructorForm {
     featured: Boolean(data.featured),
     status: (data.status as InstructorForm["status"]) ?? "ACTIVE",
     memberType: (data.memberType as InstructorForm["memberType"]) ?? "INSTRUCTOR",
+    institution: String(data.institution ?? ""),
     facebookUrl: String(data.facebookUrl ?? ""),
     youtubeUrl: String(data.youtubeUrl ?? ""),
   };
@@ -107,7 +110,7 @@ export default function AdminInstructorFormPage({ slug }: { slug?: string }) {
 
   useEffect(() => {
     if (!slug) return;
-    adminFetch<{ instructor: Record<string, unknown> }>(`/api/instructors/${slug}`).then((res) => {
+    adminFetch<{ instructor: Record<string, unknown> }>(`/api/instructors/${slug}?edit=1`).then((res) => {
       if (res.success && res.data?.instructor) {
         setForm(toForm(res.data.instructor));
       } else {
@@ -145,6 +148,7 @@ export default function AdminInstructorFormPage({ slug }: { slug?: string }) {
       featured: form.featured,
       status: form.status,
       memberType: form.memberType,
+      institution: form.institution.trim(),
       facebookUrl: form.facebookUrl || "",
       youtubeUrl: form.youtubeUrl || "",
     };
@@ -252,6 +256,15 @@ export default function AdminInstructorFormPage({ slug }: { slug?: string }) {
                 placeholder="Senior Mathematics Teacher"
               />
             </AdminField>
+            {form.memberType === "MENTOR" && (
+              <AdminField label="Institution" hint="Shown below the mentor’s name on Our Team." error={fieldError(fields, "institution")}>
+                <AdminInput
+                  value={form.institution}
+                  maxLength={120}
+                  onChange={(event) => setForm({ ...form, institution: event.target.value })}
+                />
+              </AdminField>
+            )}
             <AdminField label="Specialty" error={fieldError(fields, "specialty")}>
               <AdminInput
                 required

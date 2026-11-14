@@ -1,5 +1,7 @@
 "use client";
 
+import CounsellingGuideSettings from "@/components/Admin/counselling/CounsellingGuideSettings";
+
 import { motion, useReducedMotion } from "framer-motion";
 import {
   Archive,
@@ -299,6 +301,8 @@ export default function AdminCounsellingPage() {
         title="Counselling operations"
         description="Manage requests at scale with a compact queue, detailed session workspace, archive lifecycle, and protected record deletion."
       />
+
+      <CounsellingGuideSettings />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-5">
         <StatCard label="Pending" value={counts.PENDING} icon={Clock} accent="text-amber-600" />

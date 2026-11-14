@@ -253,6 +253,7 @@ model Instructor {
   displayOrder    Int              @default(0)
   status          InstructorStatus @default(ACTIVE)
   memberType      InstructorType   @default(INSTRUCTOR)
+  institution     String?
   facebookUrl     String?
   youtubeUrl      String?
   linkedIn        String?
@@ -724,9 +725,17 @@ model Notice {
   @@index([published, pinned, publishedAt])
 }
 
+model AboutPageContent {
+  id        String   @id
+  sections  Json
+  updatedAt DateTime @updatedAt
+}
+
 model SiteConfig {
   id                        String   @id @default("default")
   enrollmentGuideYoutubeUrl String?
+  counsellingYoutubeUrl     String?
+  counsellingDescription    String?
   updatedAt                 DateTime @updatedAt
 }
 

@@ -4,10 +4,11 @@ import { CalendarCheck, ShieldCheck } from "lucide-react";
 
 import BookingForm from "./BookingForm";
 
-export default function CounsellingPageContent() {
+export default function CounsellingPageContent({ guide }: { guide: React.ReactNode }) {
   return (
     <section className="bg-[#f4f8fc]">
-      <div className="mx-auto max-w-2xl px-4 py-10 sm:px-6 sm:py-14 lg:py-16">
+      <div className="mx-auto grid max-w-2xl items-start gap-6 px-4 py-10 sm:px-6 sm:py-14 lg:max-w-7xl lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-8 lg:py-16">
+        {guide}
         <div className="rounded-3xl border border-navy/10 bg-white p-5 shadow-[0_24px_60px_rgba(22,51,81,0.12)] sm:p-8">
           <div className="mb-6 flex items-start gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-btnBg/10 text-btnBg">

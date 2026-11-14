@@ -81,6 +81,7 @@ export const createInstructorSchema = z.object({
   displayOrder: z.coerce.number().int().min(0).max(9999).default(0),
   status: z.enum(["ACTIVE", "INACTIVE", "DRAFT"]).default("ACTIVE"),
   memberType: z.enum(["INSTRUCTOR", "MENTOR"]).default("INSTRUCTOR"),
+  institution: z.string().trim().max(120).optional(),
   facebookUrl: optionalUrlSchema,
   youtubeUrl: optionalUrlSchema,
   linkedIn: optionalUrlSchema,

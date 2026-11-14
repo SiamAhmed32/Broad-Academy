@@ -132,6 +132,7 @@ export async function POST(request: NextRequest) {
       displayOrder: data.displayOrder,
       status: data.status,
       memberType: data.memberType,
+      institution: emptyToNull(data.institution),
       facebookUrl: emptyToNull(data.facebookUrl),
       youtubeUrl: emptyToNull(data.youtubeUrl),
       linkedIn: emptyToNull(data.linkedIn),

@@ -25,6 +25,7 @@ import {
 } from "@/components/ui/dialog";
 import { Progress } from "@/components/ui/progress";
 import QuestionImageViewer from "@/components/Exams/QuestionImageViewer";
+import ExamMathText from "@/components/Exams/ExamMathText";
 import { notify } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
@@ -413,7 +414,7 @@ export default function ExamTakeClient({ slug }: { slug: string }) {
                         ) : null}
 
                         <h2 className="text-lg font-semibold leading-relaxed text-navy sm:text-xl">
-                          {q.prompt}
+                          <ExamMathText text={q.prompt} />
                         </h2>
 
                         <div className="mt-8 space-y-3">
@@ -443,8 +444,8 @@ export default function ExamTakeClient({ slug }: { slug: string }) {
                                 >
                                   {isSelected ? <Check size={14} /> : letter}
                                 </span>
-                                <span className="pt-1 text-base leading-relaxed">
-                                  {option.text}
+                                <span className="min-w-0 pt-1 text-base leading-relaxed">
+                                  <ExamMathText text={option.text} />
                                 </span>
                               </button>
                             );

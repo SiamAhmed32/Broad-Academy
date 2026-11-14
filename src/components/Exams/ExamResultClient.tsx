@@ -1,5 +1,8 @@
 "use client";
 
+import ExamMathText from "@/components/Exams/ExamMathText";
+import QuestionImageViewer from "@/components/Exams/QuestionImageViewer";
+
 import { motion } from "framer-motion";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -308,16 +311,14 @@ export default function ExamResultClient({
                             <X size={14} />
                           )}
                         </span>
-                        <p className="flex-1 font-medium leading-relaxed text-navy">{q.prompt}</p>
+                        <p className="min-w-0 flex-1 font-medium leading-relaxed text-navy"><ExamMathText text={q.prompt} /></p>
                       </div>
 
                       {q.imageUrl ? (
-                        <div className="ml-11 overflow-hidden rounded-xl border border-slate-200 bg-slate-50">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
+                        <div className="sm:ml-11">
+                          <QuestionImageViewer
                             src={q.imageUrl}
-                            alt="Question"
-                            className="max-h-48 w-full object-contain"
+                            alt="Question illustration"
                           />
                         </div>
                       ) : null}
@@ -345,7 +346,7 @@ export default function ExamResultClient({
                               ) : (
                                 <span className="w-3 shrink-0" />
                               )}
-                              <span className="flex-1">{opt.text}</span>
+                              <span className="min-w-0 flex-1"><ExamMathText text={opt.text} /></span>
                               {isGiven && !isRight ? (
                                 <span className="ml-auto whitespace-nowrap rounded-full bg-red-100 px-2 py-0.5 text-xs font-semibold text-red-700">
                                   Your answer
@@ -366,7 +367,7 @@ export default function ExamResultClient({
                           <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-accent">
                             Explanation
                           </span>
-                          {q.explanation}
+                          <ExamMathText text={q.explanation} />
                         </div>
                       ) : null}
                       {q.explanationVideoUrl ? (

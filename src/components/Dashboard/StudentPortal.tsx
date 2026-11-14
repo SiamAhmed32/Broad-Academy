@@ -54,7 +54,7 @@ const tabs = [
   { id: "overview", label: "Overview", icon: LayoutDashboard },
   { id: "courses", label: "My Courses", icon: BookOpenCheck },
   { id: "enrollments", label: "Enrollment Requests", icon: ReceiptText },
-  { id: "counselling", label: "Counselling", icon: CalendarDays },
+  { id: "counselling", label: "Study Plan & Counselling", icon: CalendarDays },
   { id: "progress", label: "Progress", icon: BarChart3 },
   { id: "quizzes", label: "Quiz Results", icon: Trophy },
   { id: "profile", label: "Profile", icon: UserRound },
@@ -1437,7 +1437,9 @@ function NavButton({
         />
       ) : null}
       <Icon className="relative h-4.5 w-4.5 shrink-0" />
-      {!collapsed ? <span className="relative">{tab.label}</span> : null}
+      {!collapsed ? (
+        <span className="relative min-w-0 text-left leading-snug">{tab.label}</span>
+      ) : null}
     </button>
   );
 }

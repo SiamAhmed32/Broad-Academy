@@ -1,9 +1,10 @@
 import { contactDetails } from "@/components/data/contactData";
 import type { NavSession } from "@/lib/nav/types";
 import { navLinks } from "@/components/data/navData";
+import { WHATSAPP_COMMUNITY_URL } from "@/lib/site/community";
 
 export const footerTagline =
-  "Empowering students from Class 6 to HSC with expert mentorship, structured learning, and family-centered support.";
+  "Broad Academy offers quality education from Class 7 to university admission, helping students learn, grow, and succeed.";
 
 /** Main site pages — mirrors the navbar, no duplicates elsewhere. */
 export const footerNavLinks = navLinks;
@@ -24,22 +25,14 @@ export const footerSocialLinks = [
   {
     label: "Facebook",
     href: "https://www.facebook.com/broadacademybd/",
-    shortLabel: "Fb",
+  },
+  {
+    label: "WhatsApp",
+    href: WHATSAPP_COMMUNITY_URL,
   },
   {
     label: "YouTube",
     href: "https://www.youtube.com/c/BroadAcademy",
-    shortLabel: "Yt",
-  },
-  {
-    label: "LinkedIn",
-    href: "https://linkedin.com",
-    shortLabel: "In",
-  },
-  {
-    label: "Instagram",
-    href: "https://instagram.com",
-    shortLabel: "Ig",
   },
 ] as const;
 

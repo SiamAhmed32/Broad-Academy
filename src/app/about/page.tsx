@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 
-import { AboutPage } from "@/components/About";
+import AboutProfileCard from "@/components/About/AboutProfileCard";
 import { Layout } from "@/components/Layout";
+import { getAboutSections } from "@/lib/about/data";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "About Us | Broad Academy",
@@ -14,10 +17,31 @@ export const metadata: Metadata = {
   },
 };
 
-const AboutRoutePage = () => {
+const AboutRoutePage = async () => {
+  const sections = await getAboutSections();
   return (
     <Layout>
-      <AboutPage />
+      <main className="bg-white">
+        {sections.map((section, index) => {
+          const Heading = index === 0 ? "h1" : "h2";
+          const featured = section.layout === "featured";
+          return (
+            <section key={index} className="py-14 sm:py-20">
+              <div className="mx-auto max-w-6xl px-5 sm:px-8">
+                {section.title && <Heading className="text-center text-3xl font-normal tracking-tight text-slate-900 sm:text-4xl">{section.title}</Heading>}
+                {section.description && <p className="mx-auto mt-2 max-w-2xl whitespace-pre-line text-center font-medium leading-7 text-slate-600 sm:text-lg">{section.description}</p>}
+                {section.cards.length > 0 && (
+                  <div className={`mx-auto mt-10 flex flex-wrap justify-center gap-5 sm:mt-16 ${featured ? "max-w-[660px]" : ""}`}>
+                    {section.cards.map((card, cardIndex) => (
+                      <AboutProfileCard key={cardIndex} card={card} featured={featured} heading={index === 0 ? "h2" : "h3"} />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          );
+        })}
+      </main>
     </Layout>
   );
 };

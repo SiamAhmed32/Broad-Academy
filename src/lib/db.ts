@@ -1,7 +1,7 @@
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const PRISMA_CLIENT_VERSION = 14;
+const PRISMA_CLIENT_VERSION = 17;
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -34,14 +34,19 @@ function isStalePrismaClient(client: PrismaClient) {
     "contactMessage",
     "counsellingBooking",
     "siteConfig",
+    "aboutPageContent",
   ] as const;
 
   const courseFields =
     runtimeModels?.Course?.fields?.map((field) => field.name) ?? [];
+  const instructorFields =
+    runtimeModels?.Instructor?.fields?.map((field) => field.name) ?? [];
 
   if (requiredUserFields.some((field) => !userFields.includes(field))) {
     return true;
   }
+
+  if (!instructorFields.includes("institution")) return true;
 
   if (
     !courseFields.includes("homepageOrder") ||

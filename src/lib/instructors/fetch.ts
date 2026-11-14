@@ -114,7 +114,7 @@ const fetchCachedTeamMembers = unstable_cache(
       mentors: members.filter((member) => member.memberType === "MENTOR"),
     };
   },
-  ["team-members-v1"],
+  ["team-members-v2"],
   {
     revalidate: 120,
     tags: ["instructors"],

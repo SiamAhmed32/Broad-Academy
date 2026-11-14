@@ -20,11 +20,22 @@ type RouteContext = {
   params: Promise<{ slug: string }>;
 };
 
-export async function GET(_request: NextRequest, context: RouteContext) {
+export async function GET(request: NextRequest, context: RouteContext) {
   const { slug } = await context.params;
 
   if (!slug || slug.length > 80) {
     return errorResponse("Instructor not found.", 404);
+  }
+
+  if (request.nextUrl.searchParams.get("edit") === "1") {
+    const { error } = await requireStaffApi(ADMIN_PERMISSIONS.INSTRUCTORS);
+    if (error) return error;
+    const instructor = await db.instructor.findUnique({ where: { slug } });
+    if (!instructor) return errorResponse("Instructor not found.", 404);
+    return NextResponse.json(
+      { success: true, data: { instructor } },
+      { headers: { "Cache-Control": "no-store" } },
+    );
   }
 
   const data = await fetchInstructorBySlug(slug);
@@ -158,6 +169,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         : {}),
       ...(data.status !== undefined ? { status: data.status } : {}),
       ...(data.memberType !== undefined ? { memberType: data.memberType } : {}),
+      ...(data.institution !== undefined ? { institution: emptyToNull(data.institution) } : {}),
       ...(data.facebookUrl !== undefined
         ? { facebookUrl: emptyToNull(data.facebookUrl) }
         : {}),

@@ -2,7 +2,6 @@ import { Container } from "@/components/reusables";
 import type { TeamListResponse } from "@/lib/instructors/types";
 
 import InstructorCTA from "./InstructorCTA";
-import InstructorHero from "./InstructorHero";
 import TeamInstructorCard from "./TeamInstructorCard";
 import TeamMentorCard from "./TeamMentorCard";
 
@@ -15,18 +14,15 @@ const InstructorsPage = ({ initialData }: InstructorsPageProps) => {
 
   return (
     <main className="overflow-hidden bg-soft">
-      <InstructorHero />
-
       <section className="py-14 sm:py-20">
         <Container>
           <div className="text-center">
-            <h2 className="text-2xl font-bold tracking-[-0.02em] text-navy sm:text-3xl">
+            <h1 className="text-2xl font-bold tracking-[-0.02em] text-navy sm:text-3xl">
               Our Expert Instructors
-            </h2>
+            </h1>
             <div className="mx-auto mt-3 h-[3px] w-14 rounded-full bg-accent" />
-            <p className="mx-auto mt-4 max-w-xl leading-7 text-navy/60">
-              We have a team of experienced and passionate instructors who are
-              dedicated to helping you learn and grow.
+            <p lang="bn" className="font-bangla mx-auto mt-4 max-w-xl leading-7 text-navy/75">
+              মুখস্থ নয়, ব্যাসিক থেকে শেখানো এবং ভালো ফলাফলের জন্য শক্ত ভিত্তি তৈরি করাই আমাদের লক্ষ্য
             </p>
           </div>
 
@@ -51,9 +47,8 @@ const InstructorsPage = ({ initialData }: InstructorsPageProps) => {
               Our Mentors &amp; Student Support Team
             </h2>
             <div className="mx-auto mt-3 h-[3px] w-14 rounded-full bg-accent" />
-            <p className="mx-auto mt-4 max-w-xl leading-7 text-navy/60">
-              Our mentor and support team is always here to guide you and
-              ensure you have the best learning experience.
+            <p lang="bn" className="font-bangla mx-auto mt-4 max-w-xl leading-7 text-navy/75">
+              আমাদের মেন্টর ও সাপোর্ট টিম সবসময় আপনার পাশে আছে। সঠিক দিকনির্দেশনা ও সহায়তায় আপনার শেখার পথকে সহজ ও কার্যকর করাই আমাদের লক্ষ্য।
             </p>
           </div>
 

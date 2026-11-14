@@ -1,4 +1,5 @@
 import { unstable_cache } from "next/cache";
+import { Prisma } from "@/generated/prisma/client";
 
 import { db } from "@/lib/db";
 import { extractYouTubeVideoId } from "@/lib/video/youtube";
@@ -9,9 +10,26 @@ export async function getSiteConfig() {
   try {
     return await db.siteConfig.findUnique({
       where: { id: SITE_CONFIG_ID },
+      select: { enrollmentGuideYoutubeUrl: true },
     });
   } catch {
     return null;
+  }
+}
+
+export async function getCounsellingGuide() {
+  return db.siteConfig.findUnique({
+    where: { id: SITE_CONFIG_ID },
+    select: { counsellingYoutubeUrl: true, counsellingDescription: true },
+  });
+}
+
+export async function getPublicCounsellingGuide() {
+  try {
+    return await getCounsellingGuide();
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2022") return null;
+    throw error;
   }
 }
 

@@ -392,7 +392,7 @@ export default function AdminCoursesPage() {
                   }
                 />
               </AdminField>
-              <AdminField label="Category">
+              <AdminField label="Category" hint="Use Foundation Course to list it under that tab.">
                 <AdminInput
                   required
                   value={form.category}

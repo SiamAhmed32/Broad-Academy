@@ -47,11 +47,11 @@ export type TeamMember = {
   slug: string;
   fullName: string;
   title: string;
-  shortBio: string;
+  institution: string | null;
+  specialty: string;
+  subjects: string[];
   avatarUrl: string;
   memberType: "INSTRUCTOR" | "MENTOR";
-  facebookUrl: string | null;
-  youtubeUrl: string | null;
 };
 
 export type TeamListResponse = {

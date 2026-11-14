@@ -36,3 +36,4 @@ export const courseLevelSlugs = Object.fromEntries(
 export const COURSE_DESCRIPTION_MAX_LENGTH = 10000;
 export const COURSE_INCLUDES_MAX_ITEMS = 20;
 export const COURSE_INCLUDE_MAX_LENGTH = 150;
+export const FOUNDATION_COURSE_CATEGORY = "Foundation Course";

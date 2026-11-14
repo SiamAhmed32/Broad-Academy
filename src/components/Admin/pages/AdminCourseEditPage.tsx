@@ -280,7 +280,7 @@ export default function AdminCourseEditPage({
                     }
                   />
                 </AdminField>
-                <AdminField label="Category" error={fieldErrors.category?.[0]}>
+                <AdminField label="Category" hint="Use Foundation Course to list it under that tab." error={fieldErrors.category?.[0]}>
                   <AdminInput
                     required
                     value={form.category}

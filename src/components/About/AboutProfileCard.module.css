@@ -1,0 +1,172 @@
+.card {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  perspective: 1200px;
+  border-radius: 16px;
+  box-shadow: 0 10px 16px 1px rgb(0 0 0 / 24%), 0 2px 10px rgb(0 0 0 / 9%);
+}
+
+.featured {
+  max-width: 320px;
+  --portrait-inset: 20px;
+  --avatar-size: 150px;
+}
+
+.compact {
+  max-width: 230px;
+  --portrait-inset: 12px;
+  --avatar-size: 100px;
+}
+
+.toggle {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  border-radius: inherit;
+  cursor: pointer;
+}
+
+.toggle:focus-visible {
+  outline: 2px solid var(--color-btnBg);
+  outline-offset: 5px;
+}
+
+.flipIcon {
+  display: none;
+}
+
+.card[data-flipped="true"] .toggle {
+  inset: 8px 8px auto auto;
+  width: 32px;
+  height: 32px;
+  background: white;
+  color: #284e76;
+}
+
+.card[data-flipped="true"] .flipIcon {
+  display: inline;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .flipIcon {
+    position: absolute;
+    top: 8px;
+    right: 8px;
+    display: grid;
+    width: 32px;
+    height: 32px;
+    place-items: center;
+    border-radius: 50%;
+    background: white;
+    color: #284e76;
+    box-shadow: 0 1px 5px rgb(0 0 0 / 16%);
+  }
+
+  .card[data-flipped="true"] .flipIcon {
+    position: static;
+    display: grid;
+  }
+}
+
+.faces {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  transform-style: preserve-3d;
+  transition: transform 550ms ease;
+}
+
+.card[data-flipped="true"] .faces {
+  transform: rotateY(180deg);
+}
+
+.back a {
+  visibility: hidden;
+}
+
+.card[data-flipped="true"] .back a {
+  visibility: visible;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .card:hover .faces,
+  .card:has(.back a:focus) .faces {
+    transform: rotateY(180deg);
+  }
+
+  .card:hover .back a,
+  .card:has(.back a:focus) .back a {
+    visibility: visible;
+  }
+
+  .card:hover .toggle:not(:focus-visible) {
+    pointer-events: none;
+  }
+}
+
+.face {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  backface-visibility: hidden;
+  background: white;
+}
+
+.front {
+  padding: var(--portrait-inset);
+}
+
+.portrait,
+.avatar {
+  position: relative;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: #edf4fb;
+  color: #284e76;
+  font-weight: 600;
+}
+
+.portrait {
+  height: 100%;
+  border-radius: 10px;
+  font-size: 2.75rem;
+}
+
+.back {
+  transform: rotateY(180deg);
+  background: linear-gradient(#e4e8ed 30%, white 30%);
+  padding: 20px 16px;
+  text-align: center;
+  color: #121926;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  font-size: 0.9rem;
+}
+
+.avatar {
+  width: min(var(--avatar-size), 60%);
+  aspect-ratio: 1;
+  margin: 0 auto 10px;
+  border: 4px solid #95bce7;
+  border-radius: 50%;
+  font-size: 1.75rem;
+  box-shadow: 0 5px 13px rgb(0 0 0 / 19%);
+}
+
+.name {
+  font-size: 1.2rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.featured .name {
+  font-size: 1.7rem;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .faces {
+    transition: none;
+  }
+}

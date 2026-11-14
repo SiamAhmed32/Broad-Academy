@@ -8,10 +8,10 @@ const methods = [
     icon: Phone,
     label: "ADIB HASAN (Founder & CEO)",
     value: contactDetails.phone,
-    tag: "কল ও WhatsApp",
+    tag: "Call / WhatsApp",
     hours: contactDetails.hours,
     links: [
-      { href: contactDetails.phoneHref, label: "কল" },
+      { href: contactDetails.phoneHref, label: "Call" },
       { href: contactDetails.whatsappHref, label: "WhatsApp" },
     ],
   },
@@ -19,12 +19,12 @@ const methods = [
     icon: Mail,
     label: "ইমেইল",
     value: contactDetails.email,
-    tag: "২৪/৭ সহায়তা",
+    tag: "24/7 Support",
     href: contactDetails.emailHref,
   },
   {
     icon: WhatsAppIcon,
-    label: "PROBAL",
+    label: "HASIBUL HOQUE PROBAL",
     value: contactDetails.technicalWhatsapp,
     tag: "Technical Support, WhatsApp (24/7)",
     href: contactDetails.technicalWhatsappHref,
@@ -52,7 +52,21 @@ const ContactMethodsCard = () => {
                     {method.label}
                   </p>
                   <span className="max-w-full text-[11px] font-medium leading-4 text-[#16A34A]">
-                    {"links" in method ? method.links.map((link) => (<a key={link.href} href={link.href} className="ml-2 hover:underline" target={link.href.startsWith("http") ? "_blank" : undefined} rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}>{link.label}</a>)) : method.tag}
+                    {"links" in method
+                      ? method.links.map((link, idx) => (
+                          <span key={link.href}>
+                            {idx > 0 && <span className="mx-1 text-[#94A3B8]">/</span>}
+                            <a
+                              href={link.href}
+                              className="hover:underline"
+                              target={link.href.startsWith("http") ? "_blank" : undefined}
+                              rel={link.href.startsWith("http") ? "noopener noreferrer" : undefined}
+                            >
+                              {link.label}
+                            </a>
+                          </span>
+                        ))
+                      : method.tag}
                   </span>
                 </div>
                 <p className="mt-1 break-words text-sm font-semibold text-[#0D1321]">

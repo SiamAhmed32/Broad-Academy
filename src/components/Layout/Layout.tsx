@@ -22,7 +22,7 @@ const Layout = async ({ children }: { children: ReactNode }) => {
       <main className="flex-1">
         {children}
       </main>
-      <Footer navSession={navSession} />
+      <Footer />
     </>
   );
 };

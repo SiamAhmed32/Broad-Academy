@@ -27,6 +27,7 @@ import {
   useAdminToast,
 } from "@/components/Admin";
 import { adminFetch } from "@/lib/admin/client";
+import ExamMathText from "@/components/Exams/ExamMathText";
 import Link from "next/link";
 
 type Option = {
@@ -76,6 +77,7 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
   const shouldReduceMotion = useReducedMotion();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState(0);
   const [questions, setQuestions] = useState<QuestionDraft[]>([createEmptyQuestion(0)]);
   const [expandedIdx, setExpandedIdx] = useState<number>(0);
 
@@ -188,6 +190,7 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
   }
 
   async function handleSave() {
+    if (pendingUploads > 0) return;
     setSaving(true);
 
     // Validate
@@ -259,7 +262,7 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
             <AdminButton
               variant="primary"
               onClick={handleSave}
-              disabled={saving}
+              disabled={saving || pendingUploads > 0}
               isLoading={saving}
             >
               {!saving && <Check size={16} />} Save All Questions
@@ -322,7 +325,10 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
                 exit={{ opacity: 0, height: 0 }}
                 className="border-t border-slate-200 p-4 space-y-4"
               >
-                <AdminField label="Question Prompt">
+                <AdminField
+                  label="Question Prompt"
+                  hint={"Use \\( ... \\) for inline math or \\[ ... \\] for a separate equation. Example: \\(\\frac{1}{2}x^2 + \\sqrt{x}\\). This also works in answers and explanations."}
+                >
                   <AdminTextarea
                     value={q.prompt}
                     onChange={(e) => updateQuestion(qi, "prompt", e.target.value)}
@@ -331,15 +337,18 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
                   />
                 </AdminField>
 
-                <AdminField label="Question Image (optional)">
-                  <AdminImageUpload
-                    label="Question Image"
-                    value={q.imageUrl}
-                    onChange={(url) => updateQuestion(qi, "imageUrl", url)}
-                    purpose="exam-question-image"
-                    aspect="video"
-                  />
-                </AdminField>
+                <AdminImageUpload
+                  label="Question image or graph (optional)"
+                  value={q.imageUrl}
+                  onChange={(imageUrl) => setQuestions((current) =>
+                    current.map((question) => question.localId === q.localId
+                      ? { ...question, imageUrl }
+                      : question),
+                  )}
+                  onUploadingChange={(uploading) => setPendingUploads((count) => count + (uploading ? 1 : -1))}
+                  purpose="exam-question-image"
+                  aspect="video"
+                />
 
                 <div className="space-y-2">
                   <label className="text-xs font-medium text-slate-500 uppercase tracking-wide">
@@ -391,6 +400,19 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
                   />
                 </AdminField>
 
+                <details className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+                  <summary className="cursor-pointer font-medium text-navy">Preview question and answers</summary>
+                  <div className="mt-3 space-y-2">
+                    <p><ExamMathText text={q.prompt} showErrors /></p>
+                    {q.options.map((option, index) => (
+                      <p key={option.localId}>
+                        {String.fromCharCode(65 + index)}. <ExamMathText text={option.text} showErrors />
+                      </p>
+                    ))}
+                    {q.explanation && <p><ExamMathText text={q.explanation} showErrors /></p>}
+                  </div>
+                </details>
+
                 <AdminField
                   label="Explanation video (optional)"
                   hint="YouTube link students can watch with the explanation after the exam."
@@ -421,7 +443,7 @@ export default function AdminExamQuestionsPage({ examId, examTitle }: { examId: 
         <AdminButton
           variant="primary"
           onClick={handleSave}
-          disabled={saving}
+          disabled={saving || pendingUploads > 0}
           isLoading={saving}
           className="shadow-2xl shadow-accent/55"
         >

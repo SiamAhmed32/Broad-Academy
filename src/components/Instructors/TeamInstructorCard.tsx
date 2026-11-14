@@ -1,7 +1,6 @@
 import Image from "next/image";
 
 import type { TeamMember } from "@/lib/instructors/types";
-import { FacebookIcon, YoutubeIcon } from "./SocialIcons";
 
 const TeamInstructorCard = ({ member }: { member: TeamMember }) => {
   return (
@@ -18,30 +17,7 @@ const TeamInstructorCard = ({ member }: { member: TeamMember }) => {
 
       <h3 className="mt-4 text-base font-semibold text-navy">{member.fullName}</h3>
 
-      <div className="mt-3 flex items-center justify-center gap-2">
-        {member.facebookUrl ? (
-          <a
-            href={member.facebookUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${member.fullName} on Facebook`}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-blue-600 text-white transition hover:bg-blue-700"
-          >
-            <FacebookIcon className="h-3.5 w-3.5" />
-          </a>
-        ) : null}
-        {member.youtubeUrl ? (
-          <a
-            href={member.youtubeUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            aria-label={`${member.fullName} on YouTube`}
-            className="flex h-7 w-7 items-center justify-center rounded-full bg-red-600 text-white transition hover:bg-red-700"
-          >
-            <YoutubeIcon className="h-3.5 w-3.5" />
-          </a>
-        ) : null}
-      </div>
+      <p className="mt-1 text-sm text-navy/75">{member.title || member.specialty}</p>
     </div>
   );
 };

@@ -9,6 +9,7 @@ type BrandLogoProps = {
   compact?: boolean;
   href?: string;
   inverse?: boolean;
+  wordmarkClassName?: string;
 };
 
 export default function BrandLogo({
@@ -16,6 +17,7 @@ export default function BrandLogo({
   compact = false,
   href = "/",
   inverse = false,
+  wordmarkClassName,
 }: BrandLogoProps) {
   return (
     <Link
@@ -36,10 +38,15 @@ export default function BrandLogo({
       {!compact && (
         // Both words are sized to the same width so they stack as one
         // block, about as tall as the visible mark (the PNG has padding).
-        <span className="-ml-px flex flex-col justify-center leading-[0.9]">
+        <span
+          className={cn(
+            "-ml-px flex flex-col justify-center font-bold leading-[0.9] tracking-[-0.02em]",
+            wordmarkClassName,
+          )}
+        >
           <span
             className={cn(
-              "text-[24px] font-bold tracking-[-0.02em]",
+              "text-[24px]",
               inverse ? "text-white" : "text-navy",
             )}
           >
@@ -47,7 +54,7 @@ export default function BrandLogo({
           </span>
           <span
             className={cn(
-              "text-[14.9px] font-bold tracking-[-0.02em]",
+              "text-[14.9px]",
               inverse ? "text-white" : "text-navy",
             )}
           >

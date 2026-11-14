@@ -29,6 +29,7 @@ export async function GET() {
       where: { id: SITE_CONFIG_ID },
       create: { id: SITE_CONFIG_ID },
       update: {},
+      select: { id: true, enrollmentGuideYoutubeUrl: true },
     });
     return NextResponse.json({ success: true, data: config });
   } catch {
@@ -68,6 +69,7 @@ export async function PATCH(request: NextRequest) {
     update: {
       enrollmentGuideYoutubeUrl: parsed.data.enrollmentGuideYoutubeUrl,
     },
+    select: { id: true, enrollmentGuideYoutubeUrl: true },
   });
 
   revalidateTag("site-config", "max");

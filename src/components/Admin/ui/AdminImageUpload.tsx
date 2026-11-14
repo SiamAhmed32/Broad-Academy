@@ -153,7 +153,10 @@ export function AdminImageUpload({
             <img
               src={previewUrl}
               alt={`${label} preview`}
-              className="h-full w-full object-cover"
+              className={cn(
+                "h-full w-full",
+                purpose === "exam-question-image" ? "object-contain" : "object-cover",
+              )}
             />
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-navy/0 opacity-0 transition group-hover:bg-navy/55 group-hover:opacity-100 group-focus-within:bg-navy/55 group-focus-within:opacity-100">
               <button

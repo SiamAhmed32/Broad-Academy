@@ -48,11 +48,11 @@ export const teamMemberSelect = {
   slug: true,
   fullName: true,
   title: true,
-  shortBio: true,
+  institution: true,
+  specialty: true,
+  subjects: true,
   avatarUrl: true,
   memberType: true,
-  facebookUrl: true,
-  youtubeUrl: true,
 } satisfies Prisma.InstructorSelect;
 
 export function buildInstructorWhere(query: InstructorListQuery): Prisma.InstructorWhereInput {

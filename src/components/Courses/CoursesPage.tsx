@@ -26,7 +26,7 @@ export default function CoursesPage({
         </div>
 
         <div className="mt-7">
-          <CourseLevelTabs query={query} levels={data.levels} />
+          <CourseLevelTabs query={query} levels={data.levels} categories={data.categories} />
         </div>
 
         <div className="mt-8 flex flex-wrap items-center justify-between gap-3 text-sm text-navy/55">

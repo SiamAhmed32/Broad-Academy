@@ -30,6 +30,14 @@ export type AdminNavItem = {
 
 export const adminNavItems: AdminNavItem[] = [
   {
+    label: "About Us",
+    description: "Edit sections and profile cards",
+    href: "/admin/about",
+    permission: ADMIN_PERMISSIONS.INSTRUCTORS,
+    icon: FileText,
+    group: "content",
+  },
+  {
     label: "Courses",
     description: "Create and manage courses",
     href: "/admin/courses",

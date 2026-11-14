@@ -37,7 +37,10 @@ const Navbar = ({ navSession }: { navSession: NavSession | null }) => {
     <nav className="hidden lg:block">
       <Container>
         <div className="flex items-center justify-between py-3">
-          <BrandLogo className="shrink-0" />
+          <BrandLogo
+            className="shrink-0"
+            wordmarkClassName="font-medium leading-none"
+          />
           <ul className="flex shrink-0 items-center gap-1">
             {primaryNavLinks.map((link) => {
               const active = isLinkActive(pathname, link.href);
