@@ -9,6 +9,8 @@ export const courseLevelMap: Record<CourseLevelSlug, CourseLevel> = {
   "class-10": "CLASS_10",
   "class-11": "CLASS_11",
   "class-12": "CLASS_12",
+  "foundation-course": "FOUNDATION_COURSE",
+  "study-planning-counselling": "STUDY_PLANNING_COUNSELLING",
 };
 
 export const courseLevelLabels: Record<CourseLevel, string> = {
@@ -19,6 +21,8 @@ export const courseLevelLabels: Record<CourseLevel, string> = {
   CLASS_10: "Class 10",
   CLASS_11: "SSC",
   CLASS_12: "Combo",
+  FOUNDATION_COURSE: "Foundation Course",
+  STUDY_PLANNING_COUNSELLING: "Study Planning & Counselling",
 };
 
 export const courseLevelOptions = Object.entries(courseLevelMap).map(
@@ -28,12 +32,7 @@ export const courseLevelOptions = Object.entries(courseLevelMap).map(
   }),
 );
 
-export const courseLevelSlugs = Object.fromEntries(
-  Object.entries(courseLevelMap).map(([slug, level]) => [level, slug]),
-) as Record<CourseLevel, CourseLevelSlug>;
-
 /** Admin-editable course page content limits (shared by the API and the admin form). */
 export const COURSE_DESCRIPTION_MAX_LENGTH = 10000;
 export const COURSE_INCLUDES_MAX_ITEMS = 20;
 export const COURSE_INCLUDE_MAX_LENGTH = 150;
-export const FOUNDATION_COURSE_CATEGORY = "Foundation Course";

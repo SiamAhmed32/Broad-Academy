@@ -47,6 +47,8 @@ export const adminCourseSchema = z.object({
     "CLASS_10",
     "CLASS_11",
     "CLASS_12",
+    "FOUNDATION_COURSE",
+    "STUDY_PLANNING_COUNSELLING",
   ]),
   subject: z.string().trim().min(2).max(80),
   instructorName: z.string().trim().min(2).max(500),

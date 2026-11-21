@@ -20,7 +20,7 @@ export default async function CounsellingPage() {
   return (
     <Layout>
       <CounsellingPageContent
-        guide={<CounsellingGuide videoId={videoId} description={guide?.counsellingDescription ?? null} />}
+        guide={<CounsellingGuide videoId={videoId} description={guide?.counsellingDescription ?? null} sections={guide ?? undefined} />}
       />
     </Layout>
   );

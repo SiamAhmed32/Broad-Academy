@@ -58,7 +58,7 @@ const NewsletterPage = () => {
   return (
     <section className="bg-[#FDFDFD] py-14 sm:py-16 lg:py-20">
       <Container>
-        <div className="relative overflow-hidden rounded-[2rem] border border-[#FCFCFE] bg-white shadow-[0_10px_40px_-20px_rgba(2,88,250,0.15)]">
+        <div className="relative overflow-hidden rounded-[2rem] border border-[#E2E8F0]/70 bg-white shadow-[0_10px_40px_-20px_rgba(2,88,250,0.15)]">
           <div
             aria-hidden
             className="pointer-events-none absolute -left-10 -top-16 h-64 w-64 rounded-full bg-[#F2F6FE]"
@@ -97,7 +97,7 @@ const NewsletterPage = () => {
                   </label>
                   <div className="flex flex-col gap-3 sm:flex-row">
                     <div className="relative flex-1">
-                      <Mail className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-[#42506B]" />
+                      <Mail className="pointer-events-none absolute left-4 top-1/2 h-4.5 w-4.5 -translate-y-1/2 text-slate-400" />
                       <input
                         id="homepage-newsletter-email"
                         type="email"
@@ -110,13 +110,13 @@ const NewsletterPage = () => {
                         required
                         autoComplete="email"
                         placeholder="আপনার ইমেইল"
-                        className="h-14 w-full rounded-2xl border border-[#FCFCFE] bg-white pl-11 pr-4 text-sm text-[#00132A] outline-none transition placeholder:text-[#42506B]/70 focus:border-[#0258FA] focus:ring-2 focus:ring-[#0258FA]/20 aria-invalid:border-red-400 aria-invalid:ring-2 aria-invalid:ring-red-400/20"
+                        className="h-14 w-full rounded-2xl border border-slate-200 bg-[#F8FAFC] pl-11 pr-4 text-sm font-medium text-[#00132A] shadow-xs outline-none transition-all placeholder:text-slate-400 hover:border-slate-300 hover:bg-white focus:border-[#0258FA] focus:bg-white focus:ring-4 focus:ring-[#0258FA]/15 aria-invalid:border-red-400 aria-invalid:ring-4 aria-invalid:ring-red-400/15"
                       />
                     </div>
                     <button
                       type="submit"
                       disabled={loading}
-                      className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0258FA] px-6 text-sm font-bold text-white transition hover:bg-[#0258FA]/90 disabled:cursor-not-allowed disabled:opacity-70"
+                      className="inline-flex h-14 shrink-0 items-center justify-center gap-2 rounded-2xl bg-[#0258FA] px-7 text-sm font-bold text-white shadow-sm transition-all hover:bg-[#0047D4] hover:shadow-md active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-70"
                     >
                       {loading ? (
                         <Loader2 className="h-4 w-4 animate-spin" />

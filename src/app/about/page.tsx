@@ -26,12 +26,12 @@ const AboutRoutePage = async () => {
           const Heading = index === 0 ? "h1" : "h2";
           const featured = section.layout === "featured";
           return (
-            <section key={index} className="py-14 sm:py-20">
+            <section key={index} className={`${index === 0 ? "pt-10 sm:pt-12" : "pt-3 sm:pt-4"} pb-3 sm:pb-4`}>
               <div className="mx-auto max-w-6xl px-5 sm:px-8">
                 {section.title && <Heading className="text-center text-3xl font-normal tracking-tight text-slate-900 sm:text-4xl">{section.title}</Heading>}
                 {section.description && <p className="mx-auto mt-2 max-w-2xl whitespace-pre-line text-center font-medium leading-7 text-slate-600 sm:text-lg">{section.description}</p>}
                 {section.cards.length > 0 && (
-                  <div className={`mx-auto mt-10 flex flex-wrap justify-center gap-5 sm:mt-16 ${featured ? "max-w-[660px]" : ""}`}>
+                  <div className={`mx-auto mt-6 flex flex-wrap justify-center gap-5 sm:mt-8 ${featured ? "max-w-[660px]" : ""}`}>
                     {section.cards.map((card, cardIndex) => (
                       <AboutProfileCard key={cardIndex} card={card} featured={featured} heading={index === 0 ? "h2" : "h3"} />
                     ))}

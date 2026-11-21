@@ -21,6 +21,8 @@ import type {
   InitialEnrollmentProps,
 } from "@/lib/enrollments/state";
 import { notify } from "@/lib/toast";
+import { invalidateEnrolledCoursesCache } from "./CourseCardAction";
+import { useRouter } from "next/navigation";
 
 type Fields = Record<string, string[] | undefined>;
 
@@ -41,6 +43,7 @@ export default function EnrollmentCTA({
   compact?: boolean;
   initialEnrollment?: InitialEnrollmentProps;
 }) {
+  const router = useRouter();
   const [prevCourseId, setPrevCourseId] = useState(courseId);
   const [prevInitialEnrollment, setPrevInitialEnrollment] = useState(initialEnrollment);
   const [state, setState] = useState<EnrollmentState | null>(
@@ -60,9 +63,11 @@ export default function EnrollmentCTA({
   }
 
   const hasAccessRef = useRef(state?.hasAccess);
-  hasAccessRef.current = state?.hasAccess;
   const authenticatedRef = useRef(authenticated);
-  authenticatedRef.current = authenticated;
+  useEffect(() => {
+    hasAccessRef.current = state?.hasAccess;
+    authenticatedRef.current = authenticated;
+  }, [state?.hasAccess, authenticated]);
 
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState(false);
@@ -155,6 +160,29 @@ export default function EnrollmentCTA({
     setOpen(false);
   }
 
+  async function enrollFree() {
+    setPending(true);
+    try {
+      const response = await fetch("/api/enrollments/free", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ courseId }),
+      });
+      const payload = await response.json();
+      if (!response.ok) {
+        notify.error(payload.message ?? "Could not enroll in this course.");
+        return;
+      }
+      invalidateEnrolledCoursesCache();
+      router.push(`/learn/${encodeURIComponent(payload.data.slug)}`);
+      router.refresh();
+    } catch {
+      notify.error("Could not reach the server. Please try again.");
+    } finally {
+      setPending(false);
+    }
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setPending(true);
@@ -240,6 +268,14 @@ export default function EnrollmentCTA({
           </p>
         ) : null}
       </div>
+    );
+  }
+
+  if ((state?.course.price ?? coursePrice) === 0) {
+    return (
+      <button type="button" onClick={enrollFree} disabled={pending} className={ctaClass("default", compact)}>
+        {pending ? <><LoaderCircle className="h-4 w-4 animate-spin" /> Opening course</> : <>Start free course <ArrowRight className="h-4 w-4" /></>}
+      </button>
     );
   }
 

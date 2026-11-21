@@ -280,7 +280,7 @@ export default function AdminCourseEditPage({
                     }
                   />
                 </AdminField>
-                <AdminField label="Category" hint="Use Foundation Course to list it under that tab." error={fieldErrors.category?.[0]}>
+                <AdminField label="Category" error={fieldErrors.category?.[0]}>
                   <AdminInput
                     required
                     value={form.category}
@@ -425,7 +425,7 @@ export default function AdminCourseEditPage({
               </p>
               <div className="grid min-w-0 gap-5 sm:grid-cols-2">
                 {" "}
-                <AdminField label="Price (BDT)" error={fieldErrors.price?.[0]}>
+                <AdminField label="Price (BDT)" hint="Set to 0 for a free course; a price above 0 makes it paid." error={fieldErrors.price?.[0]}>
                   <AdminInput
                     type="number"
                     min={0}

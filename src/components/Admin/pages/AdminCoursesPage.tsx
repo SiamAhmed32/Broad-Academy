@@ -392,7 +392,7 @@ export default function AdminCoursesPage() {
                   }
                 />
               </AdminField>
-              <AdminField label="Category" hint="Use Foundation Course to list it under that tab.">
+              <AdminField label="Category">
                 <AdminInput
                   required
                   value={form.category}
@@ -521,7 +521,7 @@ export default function AdminCoursesPage() {
                   preparing the page.
                 </p>
               </div>
-              <AdminField label="Price (BDT)">
+              <AdminField label="Price (BDT)" hint="Set to 0 for a free course; a price above 0 makes it paid.">
                 <AdminInput
                   type="number"
                   min={0}
@@ -650,7 +650,7 @@ export default function AdminCoursesPage() {
                             {course.title}
                           </div>
                           <div className="mt-0.5 text-xs text-slate-500">
-                            ৳{course.price.toLocaleString()}
+                            {course.price === 0 ? "Free" : `Paid · ৳${course.price.toLocaleString()}`}
                           </div>
                         </div>
                       </div>
@@ -779,7 +779,7 @@ export default function AdminCoursesPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <InfoTile
                     label="Price"
-                    value={`৳${previewCourse.price.toLocaleString()}`}
+                    value={previewCourse.price === 0 ? "Free" : `Paid · ৳${previewCourse.price.toLocaleString()}`}
                   />
                   <InfoTile
                     label="Level"

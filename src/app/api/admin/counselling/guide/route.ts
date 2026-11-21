@@ -14,6 +14,10 @@ const guideSchema = z.object({
     "Enter a valid YouTube video link.",
   ),
   counsellingDescription: z.string().trim().max(10000),
+  counsellingBenefitsTitle: z.string().trim().max(200),
+  counsellingBenefitsText: z.string().trim().max(10000),
+  counsellingStepsTitle: z.string().trim().max(200),
+  counsellingStepsText: z.string().trim().max(10000),
 });
 
 export async function GET() {
@@ -30,10 +34,14 @@ export async function PATCH(request: NextRequest) {
   const parsed = guideSchema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return errorResponse(parsed.error.issues[0].message, 422);
 
-  const { counsellingYoutubeUrl, counsellingDescription } = parsed.data;
+  const { counsellingYoutubeUrl, counsellingDescription, counsellingBenefitsTitle, counsellingBenefitsText, counsellingStepsTitle, counsellingStepsText } = parsed.data;
   const guide = {
     counsellingYoutubeUrl: counsellingYoutubeUrl || null,
     counsellingDescription: counsellingDescription || null,
+    counsellingBenefitsTitle,
+    counsellingBenefitsText,
+    counsellingStepsTitle,
+    counsellingStepsText,
   };
   await db.siteConfig.upsert({
     where: { id: "default" },

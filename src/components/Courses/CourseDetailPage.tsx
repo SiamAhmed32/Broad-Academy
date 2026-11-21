@@ -47,7 +47,7 @@ export default function CourseDetailPage({
 }) {
   const { course } = data;
   const savings =
-    course.originalPrice && course.originalPrice > course.price
+    course.price > 0 && course.originalPrice && course.originalPrice > course.price
       ? course.originalPrice - course.price
       : 0;
   const priceLabel = course.price > 0 ? formatBanglaTaka(course.price) : "ফ্রি";

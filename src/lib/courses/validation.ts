@@ -8,6 +8,8 @@ export const courseLevelValues = [
   "class-10",
   "class-11",
   "class-12",
+  "foundation-course",
+  "study-planning-counselling",
 ] as const;
 
 export const courseSortValues = [

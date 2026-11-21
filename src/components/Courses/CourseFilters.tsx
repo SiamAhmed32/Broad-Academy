@@ -5,7 +5,6 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 
 import type { CoursesListData } from "@/lib/courses/types";
-import { FOUNDATION_COURSE_CATEGORY } from "@/lib/courses/constants";
 import { courseQueryParams } from "@/lib/courses/utils";
 import type { CourseListQuery } from "@/lib/courses/validation";
 
@@ -105,10 +104,9 @@ export default function CourseFilters({
         onChange={(value) => applyFilters({ category: value || undefined })}
       >
         <option value="">All subjects</option>
-        {query.category === FOUNDATION_COURSE_CATEGORY &&
-          !categories.some((category) => category.value === FOUNDATION_COURSE_CATEGORY) && (
-            <option value={FOUNDATION_COURSE_CATEGORY}>{FOUNDATION_COURSE_CATEGORY}</option>
-          )}
+        {query.category && !categories.some((category) => category.value === query.category) && (
+          <option value={query.category}>{query.category}</option>
+        )}
         {categories.map((category) => (
           <option key={category.value} value={category.value}>
             {category.label} ({category.count})

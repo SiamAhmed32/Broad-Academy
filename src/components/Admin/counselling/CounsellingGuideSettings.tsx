@@ -3,11 +3,16 @@
 import { useState } from "react";
 import { AdminButton, AdminField, AdminInput, AdminTextarea, useAdminToast } from "@/components/Admin";
 import { adminFetch } from "@/lib/admin/client";
+import { counsellingGuideDefaults } from "@/lib/counselling/guide-content";
 
 const endpoint = "/api/admin/counselling/guide";
 type Guide = {
   counsellingYoutubeUrl: string | null;
   counsellingDescription: string | null;
+  counsellingBenefitsTitle: string;
+  counsellingBenefitsText: string;
+  counsellingStepsTitle: string;
+  counsellingStepsText: string;
 };
 
 export default function CounsellingGuideSettings() {
@@ -25,6 +30,10 @@ export default function CounsellingGuideSettings() {
       setGuide({
         counsellingYoutubeUrl: result.data.counsellingYoutubeUrl ?? "",
         counsellingDescription: result.data.counsellingDescription ?? "",
+        counsellingBenefitsTitle: result.data.counsellingBenefitsTitle ?? counsellingGuideDefaults.counsellingBenefitsTitle,
+        counsellingBenefitsText: result.data.counsellingBenefitsText ?? counsellingGuideDefaults.counsellingBenefitsText,
+        counsellingStepsTitle: result.data.counsellingStepsTitle ?? counsellingGuideDefaults.counsellingStepsTitle,
+        counsellingStepsText: result.data.counsellingStepsText ?? counsellingGuideDefaults.counsellingStepsText,
       });
     } else {
       setError(result.message ?? "Could not load the counselling guide.");
@@ -73,6 +82,18 @@ export default function CounsellingGuideSettings() {
               onChange={(event) => setGuide({ ...guide, counsellingDescription: event.target.value })}
               maxLength={10000}
             />
+          </AdminField>
+          <AdminField label="Session benefits heading">
+            <AdminInput value={guide.counsellingBenefitsTitle} onChange={(event) => setGuide({ ...guide, counsellingBenefitsTitle: event.target.value })} maxLength={200} />
+          </AdminField>
+          <AdminField label="Session benefits text">
+            <AdminTextarea value={guide.counsellingBenefitsText} onChange={(event) => setGuide({ ...guide, counsellingBenefitsText: event.target.value })} maxLength={10000} />
+          </AdminField>
+          <AdminField label="Booking steps heading">
+            <AdminInput value={guide.counsellingStepsTitle} onChange={(event) => setGuide({ ...guide, counsellingStepsTitle: event.target.value })} maxLength={200} />
+          </AdminField>
+          <AdminField label="Booking steps" hint="Enter one step per line.">
+            <AdminTextarea value={guide.counsellingStepsText} onChange={(event) => setGuide({ ...guide, counsellingStepsText: event.target.value })} maxLength={10000} />
           </AdminField>
           <AdminButton type="submit" isLoading={saving}>Save counselling guide</AdminButton>
         </form>

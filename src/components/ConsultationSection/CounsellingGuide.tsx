@@ -1,18 +1,19 @@
 import Image from "next/image";
-
-const steps = [
-  "ফরমে শিক্ষার্থীর তথ্য ও যে বিষয়ে সহায়তা প্রয়োজন তা জানান।",
-  "আমাদের টিম আপনার সঙ্গে যোগাযোগ করে সময়সূচি ও সম্মানী জানাবে।",
-  "সেশন নিশ্চিত হলে শিক্ষার্থীর জন্য উপযুক্ত স্টাডি প্ল্যান নিয়ে পরামর্শ নিন।",
-];
+import { counsellingGuideDefaults } from "@/lib/counselling/guide-content";
 
 export default function CounsellingGuide({
   videoId,
   description,
+  sections,
 }: {
   videoId: string | null;
   description: string | null;
+  sections?: Partial<Record<keyof typeof counsellingGuideDefaults, string | null>>;
 }) {
+  const benefitsTitle = sections?.counsellingBenefitsTitle ?? counsellingGuideDefaults.counsellingBenefitsTitle;
+  const benefitsText = sections?.counsellingBenefitsText ?? counsellingGuideDefaults.counsellingBenefitsText;
+  const stepsTitle = sections?.counsellingStepsTitle ?? counsellingGuideDefaults.counsellingStepsTitle;
+  const steps = (sections?.counsellingStepsText ?? counsellingGuideDefaults.counsellingStepsText).split(/\r?\n/).map((step) => step.trim()).filter(Boolean);
   return (
     <section lang="bn" className="font-bangla min-w-0 rounded-3xl border border-navy/10 bg-white p-5 sm:p-8">
       <h2 className="text-2xl font-bold leading-snug text-navy">
@@ -56,18 +57,16 @@ export default function CounsellingGuide({
           )}
         </p>
       )}
-      <div className="mt-6">
-        <h3 className="text-lg font-semibold text-navy">সেশন থেকে কী পাবেন</h3>
-        <p className="mt-2 leading-relaxed text-navy/75">
-          শিক্ষার্থীর লক্ষ্য ও প্রয়োজন অনুযায়ী পড়ার রুটিন, সিলেবাস শেষ করার পরিকল্পনা এবং পরীক্ষার প্রস্তুতি নিয়ে পরামর্শ পাবেন।
-        </p>
-      </div>
-      <div className="mt-6 border-t border-navy/10 pt-5">
-        <h3 className="text-lg font-semibold text-navy">কীভাবে সেশন বুক করবেন</h3>
+      {(benefitsTitle || benefitsText) && <div className="mt-6">
+        {benefitsTitle && <h3 className="text-lg font-semibold text-navy">{benefitsTitle}</h3>}
+        {benefitsText && <p className="mt-2 whitespace-pre-wrap leading-relaxed text-navy/75">{benefitsText}</p>}
+      </div>}
+      {(stepsTitle || steps.length > 0) && <div className="mt-6 border-t border-navy/10 pt-5">
+        {stepsTitle && <h3 className="text-lg font-semibold text-navy">{stepsTitle}</h3>}
         <ol className="mt-3 list-decimal space-y-2 pl-6 leading-relaxed text-navy/75 marker:font-semibold marker:text-btnBg">
-          {steps.map((step) => <li key={step} className="pl-1">{step}</li>)}
+          {steps.map((step, index) => <li key={index} className="pl-1">{step}</li>)}
         </ol>
-      </div>
+      </div>}
     </section>
   );
 }

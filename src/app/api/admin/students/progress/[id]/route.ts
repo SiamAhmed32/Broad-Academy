@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import { getCourseScope } from "@/lib/admin/course-scope";
 import { requireStaffApi } from "@/lib/admin/guard";
-import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
+import { ADMIN_PERMISSIONS, hasAdminPermission } from "@/lib/admin/permissions";
 import { errorResponse } from "@/lib/auth/response";
 import { db } from "@/lib/db";
 import { loadStudentProgressDetail } from "@/lib/students/progress-service";
@@ -28,8 +28,20 @@ export async function GET(_request: NextRequest, context: RouteContext) {
   const detail = await loadStudentProgressDetail(id);
   if (!detail) return errorResponse("Student not found.", 404);
 
+  const codeEnrollments = hasAdminPermission(user, ADMIN_PERMISSIONS.ENROLLMENTS)
+    ? await db.enrollment.findMany({
+        where: { userId: id, ...(scope ? { courseId: { in: scope } } : {}) },
+        select: { courseId: true, accessCode: true },
+      })
+    : [];
+  const codesByCourse = new Map(codeEnrollments.map(({ courseId, accessCode }) => [courseId, accessCode]));
+  const courses = detail.courses.map((course) => ({
+    ...course,
+    accessCode: codesByCourse.get(course.courseId),
+  }));
+
   return NextResponse.json(
-    { success: true, data: detail },
+    { success: true, data: { ...detail, courses } },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

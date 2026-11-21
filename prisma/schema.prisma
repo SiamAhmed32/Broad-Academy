@@ -61,6 +61,8 @@ enum CourseLevel {
   CLASS_10
   CLASS_11
   CLASS_12
+  FOUNDATION_COURSE
+  STUDY_PLANNING_COUNSELLING
 }
 
 enum EnrollmentStatus {
@@ -736,6 +738,10 @@ model SiteConfig {
   enrollmentGuideYoutubeUrl String?
   counsellingYoutubeUrl     String?
   counsellingDescription    String?
+  counsellingBenefitsTitle   String?
+  counsellingBenefitsText    String?
+  counsellingStepsTitle      String?
+  counsellingStepsText       String?
   updatedAt                 DateTime @updatedAt
 }
 

@@ -20,7 +20,7 @@ export async function getSiteConfig() {
 export async function getCounsellingGuide() {
   return db.siteConfig.findUnique({
     where: { id: SITE_CONFIG_ID },
-    select: { counsellingYoutubeUrl: true, counsellingDescription: true },
+    select: { counsellingYoutubeUrl: true, counsellingDescription: true, counsellingBenefitsTitle: true, counsellingBenefitsText: true, counsellingStepsTitle: true, counsellingStepsText: true },
   });
 }
 
@@ -28,7 +28,18 @@ export async function getPublicCounsellingGuide() {
   try {
     return await getCounsellingGuide();
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2022") return null;
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2022") {
+      try {
+        const guide = await db.siteConfig.findUnique({
+          where: { id: SITE_CONFIG_ID },
+          select: { counsellingYoutubeUrl: true, counsellingDescription: true },
+        });
+        return guide && { ...guide, counsellingBenefitsTitle: null, counsellingBenefitsText: null, counsellingStepsTitle: null, counsellingStepsText: null };
+      } catch (fallbackError) {
+        if (fallbackError instanceof Prisma.PrismaClientKnownRequestError && fallbackError.code === "P2022") return null;
+        throw fallbackError;
+      }
+    }
     throw error;
   }
 }

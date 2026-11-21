@@ -3,6 +3,7 @@
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { CheckCircle2, ShieldAlert, UserRound, X } from "lucide-react";
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { AdminBadge, AdminButton } from "@/components/Admin";
 import { AdminField, AdminTextarea } from "@/components/Admin/ui/AdminField";
@@ -56,11 +57,13 @@ export function UserAccountModal({
   const [suspendMessage, setSuspendMessage] = useState("");
   const [localMessageError, setLocalMessageError] = useState("");
 
-  useEffect(() => {
-    if (!user) return;
+  const userId = user?.id;
+  const [previousUserId, setPreviousUserId] = useState(userId);
+  if (userId !== previousUserId) {
+    setPreviousUserId(userId);
     setSuspendMessage("");
     setLocalMessageError("");
-  }, [user?.id]);
+  }
 
   useEffect(() => {
     if (!user) return;
@@ -86,14 +89,16 @@ export function UserAccountModal({
     onSuspend(trimmed);
   }
 
-  return (
+  if (typeof document === "undefined") return null;
+
+  return createPortal(
     <AnimatePresence>
       {user ? (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[140] flex items-center justify-center bg-navy/70 p-4 backdrop-blur-sm"
+          className="fixed inset-0 z-[140] flex h-dvh items-center justify-center overflow-hidden bg-navy/70 p-3 backdrop-blur-sm sm:p-5"
           onClick={isLoading ? undefined : onClose}
         >
           <motion.div
@@ -104,10 +109,10 @@ export function UserAccountModal({
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={shouldReduceMotion ? undefined : { opacity: 0, scale: 0.96, y: 8 }}
             transition={{ duration: 0.18, ease: "easeOut" }}
-            className="w-full max-w-lg rounded-2xl bg-white shadow-2xl"
+            className="flex max-h-full w-full max-w-xl flex-col overflow-hidden rounded-2xl bg-white shadow-2xl"
             onClick={(event) => event.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-4 border-b border-slate-200 px-6 py-5">
+            <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-200 px-4 py-3 sm:px-6 sm:py-4">
               <div>
                 <h2
                   id="user-account-modal-title"
@@ -132,7 +137,7 @@ export function UserAccountModal({
               </button>
             </div>
 
-            <div className="space-y-5 px-6 py-5">
+            <div className="min-h-0 flex-1 space-y-4 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
               <div className="flex items-start gap-4 rounded-2xl border border-slate-200 bg-slate-50/80 p-4">
                 <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-btnBg/10 text-btnBg">
                   <UserRound className="h-5 w-5" />
@@ -182,8 +187,7 @@ export function UserAccountModal({
                         <p className="font-semibold text-navy">Suspend account</p>
                         <p className="mt-1 text-sm leading-6 text-slate-600">
                           The student will be signed out and cannot log in until you
-                          approve the account again. Your message is emailed and sent as
-                          an in-app notification.
+                          approve the account again.
                         </p>
 
                         {isActive ? (
@@ -194,7 +198,7 @@ export function UserAccountModal({
                               error={messageError}
                             >
                               <AdminTextarea
-                                rows={4}
+                                rows={3}
                                 value={suspendMessage}
                                 invalid={Boolean(messageError)}
                                 maxLength={1000}
@@ -240,7 +244,7 @@ export function UserAccountModal({
               )}
             </div>
 
-            <div className="flex justify-end border-t border-slate-200 px-6 py-4">
+            <div className="flex shrink-0 justify-end border-t border-slate-200 px-4 py-2 sm:px-6">
               <AdminButton variant="ghost" onClick={onClose} disabled={isLoading}>
                 Close
               </AdminButton>
@@ -248,7 +252,8 @@ export function UserAccountModal({
           </motion.div>
         </motion.div>
       ) : null}
-    </AnimatePresence>
+    </AnimatePresence>,
+    document.body,
   );
 }
 

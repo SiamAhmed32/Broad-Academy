@@ -27,6 +27,7 @@ export async function GET(request: NextRequest) {
     where: { accessCode: code },
     select: {
       status: true,
+      expiresAt: true,
       enrolledAt: true,
       user: { select: { fullName: true, email: true, studentId: true, status: true } },
       course: { select: { title: true } },
@@ -41,7 +42,7 @@ export async function GET(request: NextRequest) {
         ? {
             found: true,
             code,
-            active: enrollment.status === "ACTIVE" && enrollment.user.status === "ACTIVE",
+            active: enrollment.status === "ACTIVE" && enrollment.user.status === "ACTIVE" && (!enrollment.expiresAt || enrollment.expiresAt > new Date()),
             enrollmentStatus: enrollment.status,
             accountStatus: enrollment.user.status,
             studentName: enrollment.user.fullName,

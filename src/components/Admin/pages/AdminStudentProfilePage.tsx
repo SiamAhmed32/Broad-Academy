@@ -75,6 +75,7 @@ type StudentProfile = {
   courses: Array<{
     courseId: string;
     courseTitle: string;
+    accessCode?: string | null;
     enrolledAt: string;
     lastAccessedAt: string | null;
     completedAt: string | null;
@@ -464,6 +465,18 @@ export default function AdminStudentProfilePage({ studentId }: { studentId: stri
                             {course.completedLessons}/{course.totalLessons} lessons ·
                             Last opened {formatLastActive(course.lastAccessedAt)}
                           </p>
+                          {course.accessCode !== undefined && (
+                            <p className="mt-2 text-xs text-slate-600">
+                              Facebook group access code{" "}
+                              {course.accessCode ? (
+                                <code className="select-all rounded bg-slate-100 px-2 py-1 font-semibold text-navy">
+                                  {course.accessCode}
+                                </code>
+                              ) : (
+                                <span>Pending</span>
+                              )}
+                            </p>
+                          )}
                         </div>
                         <StudentProgressBadge status={course.status} />
                       </div>

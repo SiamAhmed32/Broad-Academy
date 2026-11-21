@@ -16,7 +16,7 @@ export default function CourseCard({
   variant?: "grid" | "carousel";
 }) {
   const discount =
-    course.originalPrice && course.originalPrice > course.price
+    course.price > 0 && course.originalPrice && course.originalPrice > course.price
       ? Math.round((1 - course.price / course.originalPrice) * 100)
       : null;
 
@@ -49,9 +49,9 @@ export default function CourseCard({
         <div className="mt-4 flex items-center justify-between gap-3">
           <div className="flex items-baseline gap-2">
             <span className="text-xl font-bold tracking-[-0.03em] text-navy">
-              ৳{course.price.toLocaleString("en-US")}
+              {course.price === 0 ? "ফ্রি" : `৳${course.price.toLocaleString("en-US")}`}
             </span>
-            {course.originalPrice ? (
+            {course.price > 0 && course.originalPrice ? (
               <span className="text-sm text-navy/45 line-through">
                 ৳{course.originalPrice.toLocaleString("en-US")}
               </span>
