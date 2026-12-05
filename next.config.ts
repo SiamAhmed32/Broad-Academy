@@ -70,7 +70,7 @@ const nextConfig: NextConfig = {
       {
         // Only bundled public artwork is shareable. Pages and API responses can
         // contain account data and must retain Next.js's own cache policy.
-        source: "/:folder(consultation|contact|courses|hero|images|newsletter|testimonials|owner%20image)/:path*",
+        source: "/:folder(consultation|contact|courses|hero|images|newsletter|testimonials|owner%20image)/:path*.:ext(jpg|jpeg|png|webp|avif|gif|svg|ico)",
         headers: [
           {
             key: "Cache-Control",

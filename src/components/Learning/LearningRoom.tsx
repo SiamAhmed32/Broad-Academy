@@ -13,6 +13,7 @@ import {
   ExternalLink,
   FileText,
   GraduationCap,
+  Lightbulb,
   LoaderCircle,
   Menu,
   Play,
@@ -22,6 +23,8 @@ import {
   X,
 } from "lucide-react";
 import Link from "next/link";
+import QuestionImageViewer from "@/components/Exams/QuestionImageViewer";
+import ExamMathText from "@/components/Exams/ExamMathText";
 import { useRouter } from "next/navigation";
 import { FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 
@@ -89,14 +92,14 @@ export default function LearningRoom({
 
   return (
     <main className="min-h-screen bg-[#f4f7fb] text-navy">
-      <header className="sticky top-0 z-40 border-b border-white/10 bg-navy text-white shadow-lg shadow-navy/10">
+      <header className="sticky top-0 z-40 border-b border-navy/8 bg-white/90 text-navy backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[106rem] items-center justify-between gap-4 px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-4">
-            <BrandLogo inverse />
-            <span className="hidden h-7 w-px bg-white/15 md:block" />
+            <BrandLogo />
+            <span className="hidden h-7 w-px bg-navy/10 md:block" />
             <div className="hidden min-w-0 md:block">
               <p className="truncate text-sm font-semibold">{data.course.title}</p>
-              <p className="mt-0.5 text-xs text-white/45">
+              <p className="mt-0.5 truncate text-xs text-slate-600">
                 {data.course.subject} · {data.course.instructorName}
               </p>
             </div>
@@ -104,17 +107,17 @@ export default function LearningRoom({
           <div className="flex items-center gap-2">
             <Link
               href="/dashboard"
-              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-white/65 transition hover:bg-white/10 hover:text-white sm:inline-flex"
+              className="hidden rounded-xl px-3 py-2 text-sm font-semibold text-slate-600 transition hover:bg-navy/5 hover:text-navy sm:inline-flex"
             >
               Dashboard
             </Link>
-            <span className="hidden rounded-full border border-white/12 bg-white/8 px-3 py-1.5 text-xs text-white/70 lg:block">
+            <span className="hidden rounded-full border border-navy/10 bg-navy/5 px-3 py-1.5 text-xs font-medium text-navy lg:block">
               {studentName}
             </span>
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="rounded-xl border border-white/15 p-2.5 text-white lg:hidden"
+              className="rounded-xl border border-navy/10 p-2.5 text-navy transition hover:bg-navy/5 lg:hidden"
               aria-label="Open course content"
             >
               <Menu className="h-5 w-5" />
@@ -776,84 +779,155 @@ function QuizPanel({ quiz }: { quiz: PublicQuiz }) {
   }
 
   const urgent = timed && secondsLeft !== null && secondsLeft <= 60;
+  const answeredCount = quiz.questions.filter(
+    (question) => (answers[question.id]?.length ?? 0) > 0,
+  ).length;
+  const totalQuestions = quiz.questions.length;
+  const allAnswered = totalQuestions > 0 && answeredCount === totalQuestions;
 
   return (
     <form onSubmit={submit}>
       <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-accent">
             {timed ? "Timed exam" : "Knowledge check"}
           </p>
-          <h2 className="mt-2 text-2xl font-semibold">{quiz.title}</h2>
-          {quiz.description ? <p className="mt-2 text-sm text-navy/55">{quiz.description}</p> : null}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {timed && secondsLeft !== null ? (
-            <span
-              className={`rounded-full px-4 py-2 text-xs font-bold ${
-                urgent ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"
-              }`}
-            >
-              {formatClock(secondsLeft)} left
-            </span>
+          <h2 className="mt-1.5 text-2xl font-semibold text-navy">{quiz.title}</h2>
+          {quiz.description ? (
+            <p className="mt-1.5 max-w-2xl text-sm leading-6 text-navy/55">{quiz.description}</p>
           ) : null}
-          <span className="rounded-full bg-heroBg px-4 py-2 text-xs font-bold text-navy/60">
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs font-semibold">
+          <span className="rounded-full bg-heroBg px-3.5 py-1.5 text-navy/65">
+            {totalQuestions} {totalQuestions === 1 ? "question" : "questions"}
+          </span>
+          <span className="rounded-full bg-heroBg px-3.5 py-1.5 text-navy/65">
             Pass mark {quiz.passPercent}%
           </span>
         </div>
       </div>
 
-      <div className="mt-8 space-y-7">
-        {quiz.questions.map((question, questionIndex) => (
-          <fieldset key={question.id} className="border-b border-navy/8 pb-7 last:border-0">
-            <legend className="font-semibold leading-7">
-              <span className="mr-2 text-btnBg">{String(questionIndex + 1).padStart(2, "0")}.</span>
-              {question.prompt}
-            </legend>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {question.options.map((option) => {
-                const checked = answers[question.id]?.includes(option.id) ?? false;
-                return (
-                  <label
-                    key={option.id}
-                    className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 text-sm transition ${
-                      checked ? "border-btnBg bg-btnBg/5 text-navy" : "border-navy/8 hover:border-navy/20"
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setAnswers((current) => {
-                          const selected = current[question.id] ?? [];
-                          return {
-                            ...current,
-                            [question.id]: checked
-                              ? selected.filter((id) => id !== option.id)
-                              : [...selected, option.id],
-                          };
-                        })
-                      }
-                      className="h-4 w-4 accent-[#007bff]"
-                    />
-                    {option.text}
-                  </label>
-                );
-              })}
-            </div>
-          </fieldset>
-        ))}
+      <div className="mt-6 space-y-5">
+        {quiz.questions.map((question, questionIndex) => {
+          const selectedCount = answers[question.id]?.length ?? 0;
+          return (
+            <fieldset
+              key={question.id}
+              className="rounded-2xl border border-navy/10 bg-white p-4 shadow-sm sm:p-6"
+            >
+              <legend className="sr-only">Question {questionIndex + 1}</legend>
+              <div className="flex items-start gap-3">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold transition ${
+                    selectedCount ? "bg-btnBg text-white" : "bg-btnBg/10 text-btnBg"
+                  }`}
+                >
+                  {questionIndex + 1}
+                </span>
+                <div className="min-w-0 flex-1 pt-0.5 font-semibold leading-7 text-navy">
+                  <ExamMathText text={question.prompt} />
+                </div>
+              </div>
+              {question.imageUrl ? <QuizQuestionImage src={question.imageUrl} /> : null}
+              <p className="mt-4 text-xs font-medium text-navy/45">Select all the correct answers.</p>
+              <div className="mt-2 grid gap-2.5 sm:grid-cols-2">
+                {question.options.map((option, optionIndex) => {
+                  const checked = answers[question.id]?.includes(option.id) ?? false;
+                  return (
+                    <label
+                      key={option.id}
+                      className={`group flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 text-sm transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-btnBg/40 ${
+                        checked
+                          ? "border-btnBg bg-btnBg/5 text-navy shadow-sm"
+                          : "border-navy/10 bg-white text-navy/80 hover:border-btnBg/40 hover:bg-heroBg/60"
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setAnswers((current) => {
+                            const selected = current[question.id] ?? [];
+                            return {
+                              ...current,
+                              [question.id]: checked
+                                ? selected.filter((id) => id !== option.id)
+                                : [...selected, option.id],
+                            };
+                          })
+                        }
+                        className="sr-only"
+                      />
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md border text-xs font-bold transition ${
+                          checked
+                            ? "border-btnBg bg-btnBg text-white"
+                            : "border-navy/15 bg-slate-50 text-navy/50 group-hover:border-btnBg/40"
+                        }`}
+                      >
+                        {checked ? <Check className="h-4 w-4" /> : optionLetter(optionIndex)}
+                      </span>
+                      <span className="min-w-0 flex-1 leading-6">
+                        <ExamMathText text={option.text} />
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
+            </fieldset>
+          );
+        })}
       </div>
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="mt-7 inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-btnBg px-6 text-sm font-bold text-white shadow-lg shadow-btnBg/20 disabled:opacity-60"
-      >
-        {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trophy className="h-4 w-4" />}
-        Submit quiz
-      </button>
+      <div className="sticky bottom-3 z-10 mt-6 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-navy/10 bg-white/95 p-3 pl-4 shadow-lg shadow-navy/10 backdrop-blur sm:p-3.5 sm:pl-5">
+        <div className="min-w-[10rem] flex-1">
+          <div className="flex items-center justify-between gap-3 text-xs font-semibold text-navy/60">
+            <span>
+              {answeredCount} of {totalQuestions} answered
+            </span>
+            {timed && secondsLeft !== null ? (
+              <span
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 font-bold ${
+                  urgent ? "bg-red-50 text-red-700" : "bg-amber-50 text-amber-800"
+                }`}
+              >
+                <Clock3 className="h-3.5 w-3.5" />
+                {formatClock(secondsLeft)} left
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-navy/8">
+            <div
+              className="h-full rounded-full bg-btnBg transition-all duration-300"
+              style={{ width: `${totalQuestions ? (answeredCount / totalQuestions) * 100 : 0}%` }}
+            />
+          </div>
+        </div>
+        <button
+          type="submit"
+          disabled={pending}
+          className={`inline-flex h-11 items-center justify-center gap-2 rounded-xl px-6 text-sm font-bold text-white shadow-md transition active:scale-[0.99] disabled:opacity-60 ${
+            allAnswered ? "bg-btnBg shadow-btnBg/25 hover:bg-[#0068d8]" : "bg-navy hover:bg-navy/90"
+          }`}
+        >
+          {pending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Trophy className="h-4 w-4" />}
+          Submit quiz
+        </button>
+      </div>
     </form>
+  );
+}
+
+function optionLetter(index: number) {
+  return String.fromCharCode(65 + (index % 26));
+}
+
+function QuizQuestionImage({ src }: { src: string }) {
+  return (
+    <div className="mt-4">
+      <QuestionImageViewer src={src} alt="Image for this quiz question" />
+    </div>
   );
 }
 
@@ -881,64 +955,174 @@ function QuizResultView({
   quiz: PublicQuiz;
   onRetake?: () => void;
 }) {
+  const [onlyMistakes, setOnlyMistakes] = useState(false);
   const reviewMap = useMemo(
     () => new Map(result.review.map((item) => [item.questionId, item])),
     [result.review],
   );
+  const wrongCount = result.review.filter((item) => !item.correct).length;
+  const passed = result.passed;
+  const radius = 42;
+  const circumference = 2 * Math.PI * radius;
+  const offset = circumference * (1 - Math.min(100, Math.max(0, result.percentage)) / 100);
 
   return (
     <div>
-      <div className={`rounded-2xl p-6 text-white ${result.passed ? "bg-accent" : "bg-navy"}`}>
-        <p className="text-sm font-semibold text-white/70">{result.passed ? "Quiz passed" : "Keep practicing"}</p>
-        <div className="mt-2 flex items-end justify-between gap-4">
-          <h2 className="text-3xl font-bold">{result.score}/{result.total} correct</h2>
-          <span className="text-3xl font-bold">{result.percentage}%</span>
+      <div className="flex flex-col items-center gap-6 rounded-3xl border border-navy/10 bg-white p-6 shadow-sm sm:flex-row sm:p-8">
+        <div className="relative h-32 w-32 shrink-0">
+          <svg viewBox="0 0 100 100" className="h-full w-full -rotate-90" aria-hidden="true">
+            <circle cx="50" cy="50" r={radius} fill="none" strokeWidth="9" className="stroke-navy/8" />
+            <circle
+              cx="50"
+              cy="50"
+              r={radius}
+              fill="none"
+              strokeWidth="9"
+              strokeLinecap="round"
+              strokeDasharray={circumference}
+              strokeDashoffset={offset}
+              className={`transition-all duration-700 ${passed ? "stroke-emerald-500" : "stroke-amber-500"}`}
+            />
+          </svg>
+          <div className="absolute inset-0 flex flex-col items-center justify-center">
+            <span className="text-3xl font-bold text-navy">{result.percentage}%</span>
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-navy/45">Score</span>
+          </div>
         </div>
-        {onRetake ? (
-          <div className="mt-4 border-t border-white/15 pt-4">
+
+        <div className="min-w-0 flex-1 text-center sm:text-left">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              passed ? "bg-emerald-50 text-emerald-700" : "bg-amber-50 text-amber-800"
+            }`}
+          >
+            {passed ? <CheckCircle2 className="h-3.5 w-3.5" /> : <RotateCcw className="h-3.5 w-3.5" />}
+            {passed ? "Quiz passed" : "Not passed yet"}
+          </span>
+          <h2 className="mt-2.5 text-2xl font-bold text-navy sm:text-3xl">
+            {result.score} of {result.total} correct
+          </h2>
+          <p className="mt-1.5 text-sm leading-6 text-navy/55">
+            {passed
+              ? `Great work. You needed ${quiz.passPercent}% to pass.`
+              : `You needed ${quiz.passPercent}% to pass. Review the answers below, then try again.`}
+          </p>
+          {onRetake ? (
             <button
               type="button"
               onClick={onRetake}
-              className="inline-flex h-9 items-center gap-1.5 rounded-xl bg-white/15 px-4 text-xs font-semibold text-white transition hover:bg-white/25 active:scale-95"
+              className="mt-4 inline-flex h-10 items-center gap-2 rounded-xl bg-btnBg px-5 text-sm font-bold text-white shadow-md shadow-btnBg/20 transition hover:bg-[#0068d8] active:scale-[0.99]"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
+              <RotateCcw className="h-4 w-4" />
               Retake quiz
             </button>
-          </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="mt-8 flex flex-wrap items-center justify-between gap-3">
+        <h3 className="text-lg font-semibold text-navy">Review your answers</h3>
+        {wrongCount > 0 ? (
+          <button
+            type="button"
+            onClick={() => setOnlyMistakes((value) => !value)}
+            aria-pressed={onlyMistakes}
+            className={`inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-xs font-semibold transition ${
+              onlyMistakes
+                ? "border-red-200 bg-red-50 text-red-700"
+                : "border-navy/10 bg-white text-navy/65 hover:border-navy/25"
+            }`}
+          >
+            {onlyMistakes ? "Showing mistakes only" : `Show only mistakes (${wrongCount})`}
+          </button>
         ) : null}
       </div>
-      <div className="mt-7 space-y-5">
+
+      <div className="mt-4 space-y-4">
         {quiz.questions.map((question, index) => {
           const review = reviewMap.get(question.id);
+          if (onlyMistakes && review?.correct) return null;
           return (
-            <article key={question.id} className="rounded-2xl border border-navy/8 p-5">
-              <h3 className="font-semibold">
-                {index + 1}. {question.prompt}
-              </h3>
-              <div className="mt-4 grid gap-2 sm:grid-cols-2">
-                {question.options.map((option) => {
+            <article
+              key={question.id}
+              className="rounded-2xl border border-navy/10 bg-white p-4 shadow-sm sm:p-6"
+            >
+              <div className="flex items-start gap-3">
+                <span
+                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold ${
+                    review?.correct ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                  }`}
+                >
+                  {index + 1}
+                </span>
+                <div className="min-w-0 flex-1 pt-0.5 font-semibold leading-7 text-navy">
+                  <ExamMathText text={question.prompt} />
+                </div>
+                <span
+                  className={`hidden shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold sm:inline-flex ${
+                    review?.correct ? "bg-emerald-50 text-emerald-700" : "bg-red-50 text-red-700"
+                  }`}
+                >
+                  {review?.correct ? <Check className="h-3.5 w-3.5" /> : <X className="h-3.5 w-3.5" />}
+                  {review?.correct ? "Correct" : "Incorrect"}
+                </span>
+              </div>
+              {question.imageUrl ? <QuizQuestionImage src={question.imageUrl} /> : null}
+              <div className="mt-4 grid gap-2.5 sm:grid-cols-2">
+                {question.options.map((option, optionIndex) => {
                   const correct = review?.correctOptionIds.includes(option.id);
                   const selected = review?.selectedOptionIds.includes(option.id);
                   return (
                     <div
                       key={option.id}
-                      className={`rounded-xl border p-3 text-sm ${
+                      className={`flex items-center gap-3 rounded-xl border px-3.5 py-3 text-sm ${
                         correct
-                          ? "border-accent/30 bg-accent/8 text-accent"
+                          ? "border-emerald-300 bg-emerald-50/70 text-emerald-900"
                           : selected
-                            ? "border-red-200 bg-red-50 text-red-700"
-                            : "border-navy/8 text-navy/55"
+                            ? "border-red-300 bg-red-50/70 text-red-800"
+                            : "border-navy/10 text-navy/55"
                       }`}
                     >
-                      {correct ? "✓ " : selected ? "✕ " : ""}{option.text}
+                      <span
+                        aria-hidden="true"
+                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-bold ${
+                          correct
+                            ? "bg-emerald-500 text-white"
+                            : selected
+                              ? "bg-red-500 text-white"
+                              : "border border-navy/15 bg-slate-50 text-navy/45"
+                        }`}
+                      >
+                        {correct ? (
+                          <Check className="h-4 w-4" />
+                        ) : selected ? (
+                          <X className="h-4 w-4" />
+                        ) : (
+                          optionLetter(optionIndex)
+                        )}
+                      </span>
+                      <span className="min-w-0 flex-1 leading-6">
+                        <ExamMathText text={option.text} />
+                      </span>
+                      {selected || correct ? (
+                        <span className="shrink-0 text-[11px] font-bold uppercase tracking-wide opacity-80">
+                          {selected && correct ? "Your answer" : selected ? "Your answer" : "Correct"}
+                        </span>
+                      ) : null}
                     </div>
                   );
                 })}
               </div>
               {review?.explanation ? (
-                <p className="mt-4 rounded-xl bg-[#f7f9fc] p-4 text-sm leading-6 text-navy/60">
-                  {review.explanation}
-                </p>
+                <div className="mt-4 flex gap-3 rounded-xl border border-amber-200/70 bg-amber-50/60 p-4 text-sm leading-6 text-navy/75">
+                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-amber-600" />
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold uppercase tracking-wide text-amber-700">Explanation</p>
+                    <div className="mt-1">
+                      <ExamMathText text={review.explanation} />
+                    </div>
+                  </div>
+                </div>
               ) : null}
               {review?.explanationVideoUrl ? (
                 <ExplanationVideoLink url={review.explanationVideoUrl} />

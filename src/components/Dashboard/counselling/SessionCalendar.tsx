@@ -26,6 +26,26 @@ import { sessionTime } from "./sessionPresentation";
 
 type CalendarViewMode = "month" | "week" | "day" | "agenda";
 
+/** The only booking fields the calendar reads, so student and admin data both fit. */
+export type CalendarSession = Pick<
+  CounsellingBookingSummary,
+  "id" | "fullName" | "status" | "scheduledAt" | "preferredDate"
+>;
+
+/** Dashed chip for a request that has no confirmed time yet. */
+function RequestChip({ booking, onSelect, compact = true }: { booking: CalendarSession; onSelect: (b: CalendarSession) => void; compact?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(booking)}
+      title={`${booking.fullName} - requested, awaiting schedule`}
+      className={`block w-full truncate rounded-md border border-dashed border-amber-400 bg-amber-50 px-1.5 text-left font-medium text-amber-900 transition hover:bg-amber-100 ${compact ? "py-1 text-[11px]" : "py-1.5 text-xs"}`}
+    >
+      <span className="font-semibold">Requested</span> · {booking.fullName}
+    </button>
+  );
+}
+
 const STATUS_FILTERS = [
   {
     id: "CONFIRMED" as const,
@@ -60,7 +80,7 @@ const STATUS_FILTERS = [
 
 const WEEKDAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-export function SessionCalendar({
+export function SessionCalendar<T extends CalendarSession>({
   month,
   bookings,
   onMonthChange,
@@ -70,18 +90,23 @@ export function SessionCalendar({
   defaultSidebarOpen = true,
   sidebarOpen: controlledSidebarOpen,
   onSidebarOpenChange,
+  audience = "student",
 }: {
   month: string;
-  bookings: CounsellingBookingSummary[];
+  bookings: T[];
   onMonthChange: (month: string) => void;
-  onSelect: (booking: CounsellingBookingSummary) => void;
+  onSelect: (booking: T) => void;
   onNewSession?: () => void;
   canBook?: boolean;
+  /** Changes the wording for the team (admin) view. */
+  audience?: "student" | "admin";
   defaultSidebarOpen?: boolean;
   sidebarOpen?: boolean;
   onSidebarOpenChange?: (open: boolean) => void;
 }) {
   const todayKey = dhakaDateKey(new Date());
+  // Every booking reaching the views came from `bookings`, so it really is a T.
+  const handleSelect = (booking: CalendarSession) => onSelect(booking as T);
 
   const [viewMode, setViewMode] = useState<CalendarViewMode>("month");
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
@@ -119,7 +144,7 @@ export function SessionCalendar({
   }
 
   const [selectedStatuses, setSelectedStatuses] = useState<
-    Set<CounsellingBookingSummary["status"]>
+    Set<CalendarSession["status"]>
   >(new Set(["CONFIRMED", "PENDING", "COMPLETED", "CANCELLED"]));
 
   const weekScrollRef = useRef<HTMLDivElement>(null);
@@ -146,13 +171,21 @@ export function SessionCalendar({
   );
 
   // Group scheduled bookings by Bangladesh date
-  const eventsByDate = new Map<string, CounsellingBookingSummary[]>();
+  const eventsByDate = new Map<string, CalendarSession[]>();
   for (const booking of scheduled) {
     const key = dhakaDateKey(booking.scheduledAt!);
     eventsByDate.set(key, [...(eventsByDate.get(key) ?? []), booking]);
   }
   for (const list of eventsByDate.values()) {
     list.sort((a, b) => a.scheduledAt!.localeCompare(b.scheduledAt!));
+  }
+
+  // Requests with no time yet sit on the date the student asked for
+  const requestsByDate = new Map<string, CalendarSession[]>();
+  for (const booking of unscheduled) {
+    if (!booking.preferredDate) continue;
+    const key = dhakaDateKey(booking.preferredDate);
+    requestsByDate.set(key, [...(requestsByDate.get(key) ?? []), booking]);
   }
 
   // Count by status for filter list
@@ -176,7 +209,7 @@ export function SessionCalendar({
     }
   }
 
-  function toggleStatusFilter(status: CounsellingBookingSummary["status"]) {
+  function toggleStatusFilter(status: CalendarSession["status"]) {
     setSelectedStatuses((prev) => {
       const next = new Set(prev);
       if (next.has(status)) next.delete(status);
@@ -315,6 +348,7 @@ export function SessionCalendar({
         }`}
       >
         {/* + New Event Button */}
+        {onNewSession ? (
         <button
           type="button"
           onClick={onNewSession}
@@ -322,8 +356,9 @@ export function SessionCalendar({
           className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-slate-900 px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-slate-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-500 disabled:cursor-not-allowed disabled:bg-slate-300"
         >
           <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>New event</span>
+          <span>Request a session</span>
         </button>
+        ) : null}
 
         {/* Mini Calendar */}
         <div className="rounded-xl border border-slate-100 bg-slate-50/60 p-3">
@@ -597,7 +632,8 @@ export function SessionCalendar({
             month={month}
             todayKey={todayKey}
             eventsByDate={eventsByDate}
-            onSelect={onSelect}
+            requestsByDate={requestsByDate}
+            onSelect={handleSelect}
             onDayClick={(dateKey) => {
               setFocusedDate(dateKey);
               setViewMode("day");
@@ -610,7 +646,8 @@ export function SessionCalendar({
             focusedDate={focusedDate}
             todayKey={todayKey}
             eventsByDate={eventsByDate}
-            onSelect={onSelect}
+            requestsByDate={requestsByDate}
+            onSelect={handleSelect}
             scrollRef={weekScrollRef}
           />
         )}
@@ -620,7 +657,8 @@ export function SessionCalendar({
             focusedDate={focusedDate}
             todayKey={todayKey}
             eventsByDate={eventsByDate}
-            onSelect={onSelect}
+            requestsByDate={requestsByDate}
+            onSelect={handleSelect}
             scrollRef={dayScrollRef}
           />
         )}
@@ -629,7 +667,8 @@ export function SessionCalendar({
           <AgendaView
             scheduled={scheduled}
             unscheduled={unscheduled}
-            onSelect={onSelect}
+            onSelect={handleSelect}
+            audience={audience}
           />
         )}
       </div>
@@ -644,13 +683,15 @@ function MonthView({
   month,
   todayKey,
   eventsByDate,
+  requestsByDate,
   onSelect,
   onDayClick,
 }: {
   month: string;
   todayKey: string;
-  eventsByDate: Map<string, CounsellingBookingSummary[]>;
-  onSelect: (booking: CounsellingBookingSummary) => void;
+  eventsByDate: Map<string, CalendarSession[]>;
+  requestsByDate: Map<string, CalendarSession[]>;
+  onSelect: (booking: CalendarSession) => void;
   onDayClick: (dateKey: string) => void;
 }) {
   const days = calendarDays(month);
@@ -674,8 +715,10 @@ function MonthView({
         {days.map((day) => {
           const isToday = day.key === todayKey;
           const entries = eventsByDate.get(day.key) ?? [];
-          const visibleEntries = entries.slice(0, 2);
-          const extraCount = entries.length - visibleEntries.length;
+          const requests = requestsByDate.get(day.key) ?? [];
+          const visibleRequests = requests.slice(0, 2);
+          const visibleEntries = entries.slice(0, 2 - visibleRequests.length);
+          const extraCount = entries.length + requests.length - visibleEntries.length - visibleRequests.length;
 
           return (
             <div
@@ -703,6 +746,9 @@ function MonthView({
 
               {/* Event Pills inside day cell */}
               <div className="space-y-1">
+                {visibleRequests.map((r) => (
+                  <RequestChip key={r.id} booking={r} onSelect={onSelect} />
+                ))}
                 {visibleEntries.map((entry) => {
                   const filterConfig = STATUS_FILTERS.find(
                     (f) => f.id === entry.status,
@@ -752,13 +798,15 @@ function WeekView({
   focusedDate,
   todayKey,
   eventsByDate,
+  requestsByDate,
   onSelect,
   scrollRef,
 }: {
   focusedDate: string;
   todayKey: string;
-  eventsByDate: Map<string, CounsellingBookingSummary[]>;
-  onSelect: (booking: CounsellingBookingSummary) => void;
+  eventsByDate: Map<string, CalendarSession[]>;
+  requestsByDate: Map<string, CalendarSession[]>;
+  onSelect: (booking: CalendarSession) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const weekDays = getWeekDaysForDate(focusedDate);
@@ -798,6 +846,19 @@ function WeekView({
           );
         })}
       </div>
+
+      {weekDays.some((d) => requestsByDate.has(d.key)) ? (
+        <div className="grid grid-cols-[64px_repeat(7,minmax(0,1fr))] border-b border-slate-200 bg-white">
+          <div className="border-r border-slate-200 py-2 text-center text-[10px] font-semibold text-slate-400">Requests</div>
+          {weekDays.map((d) => (
+            <div key={d.key} className="min-w-0 space-y-1 border-r border-slate-200 p-1 last:border-r-0">
+              {(requestsByDate.get(d.key) ?? []).map((r) => (
+                <RequestChip key={r.id} booking={r} onSelect={onSelect} />
+              ))}
+            </div>
+          ))}
+        </div>
+      ) : null}
 
       {/* Scrollable 24-hour time grid */}
       <div
@@ -879,21 +940,32 @@ function DayView({
   focusedDate,
   todayKey,
   eventsByDate,
+  requestsByDate,
   onSelect,
   scrollRef,
 }: {
   focusedDate: string;
   todayKey: string;
-  eventsByDate: Map<string, CounsellingBookingSummary[]>;
-  onSelect: (booking: CounsellingBookingSummary) => void;
+  eventsByDate: Map<string, CalendarSession[]>;
+  requestsByDate: Map<string, CalendarSession[]>;
+  onSelect: (booking: CalendarSession) => void;
   scrollRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const hours = Array.from({ length: 24 }, (_, i) => i);
   const dayEvents = eventsByDate.get(focusedDate) ?? [];
+  const dayRequests = requestsByDate.get(focusedDate) ?? [];
   const isToday = focusedDate === todayKey;
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden">
+      {dayRequests.length > 0 ? (
+        <div className="space-y-1.5 border-b border-slate-200 bg-amber-50/40 p-3">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">Requested for this day, awaiting schedule</p>
+          {dayRequests.map((r) => (
+            <RequestChip key={r.id} booking={r} onSelect={onSelect} compact={false} />
+          ))}
+        </div>
+      ) : null}
       <div
         ref={scrollRef}
         className="relative max-h-[560px] flex-1 overflow-y-auto"
@@ -965,12 +1037,14 @@ function AgendaView({
   scheduled,
   unscheduled,
   onSelect,
+  audience = "student",
 }: {
-  scheduled: CounsellingBookingSummary[];
-  unscheduled: CounsellingBookingSummary[];
-  onSelect: (booking: CounsellingBookingSummary) => void;
+  scheduled: CalendarSession[];
+  unscheduled: CalendarSession[];
+  onSelect: (booking: CalendarSession) => void;
+  audience?: "student" | "admin";
 }) {
-  const groups = new Map<string, CounsellingBookingSummary[]>();
+  const groups = new Map<string, CalendarSession[]>();
   for (const b of scheduled) {
     const key = dhakaDateKey(b.scheduledAt!);
     groups.set(key, [...(groups.get(key) ?? []), b]);
@@ -1049,44 +1123,54 @@ function AgendaView({
         );
       })}
 
-      {/* Awaiting Schedule Section */}
-      {unscheduled.length > 0 ? (
-        <div className="space-y-2 border-t border-dashed border-slate-200 pt-4">
-          <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700">
-            <Clock3 className="h-3.5 w-3.5 text-amber-600" />
-            <span>Awaiting schedule ({unscheduled.length})</span>
-          </h4>
-          <p className="text-xs text-slate-500">
-            These requests have no session date yet. Our team will arrange the
-            time with you.
-          </p>
+      <AwaitingSchedule bookings={unscheduled} onSelect={onSelect} audience={audience} />
+    </div>
+  );
+}
 
-          <div className="space-y-2">
-            {unscheduled.map((event) => (
-              <div
-                key={event.id}
-                className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 shadow-2xs"
-              >
-                <div>
-                  <span className="text-sm font-bold text-slate-900">
-                    {event.fullName}
-                  </span>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Date to be arranged · Status: {event.status.toLowerCase()}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => onSelect(event)}
-                  className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50"
-                >
-                  View request
-                </button>
-              </div>
-            ))}
+function AwaitingSchedule({ bookings, onSelect, audience = "student" }: {
+  bookings: CalendarSession[];
+  onSelect: (booking: CalendarSession) => void;
+  audience?: "student" | "admin";
+}) {
+  if (!bookings.length) return null;
+
+  return (
+    <div className="space-y-2">
+      <h4 className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-700">
+        <Clock3 className="h-3.5 w-3.5 text-amber-600" />
+        <span>Awaiting schedule ({bookings.length})</span>
+      </h4>
+      <p className="text-xs text-slate-500">
+        {audience === "admin"
+          ? "These requests have no session date yet. Open one to set the date and time."
+          : "These requests have no session date yet. Our team will arrange the time with you."}
+      </p>
+
+      <div className="space-y-2">
+        {bookings.map((event) => (
+          <div
+            key={event.id}
+            className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-200 bg-amber-50/40 p-3.5 shadow-2xs"
+          >
+            <div>
+              <span className="text-sm font-bold text-slate-900">
+                {event.fullName}
+              </span>
+              <p className="mt-0.5 text-xs text-slate-500">
+                Date to be arranged · Status: {event.status.toLowerCase()}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onSelect(event)}
+              className="rounded-lg border border-amber-300 bg-white px-3 py-1.5 text-xs font-semibold text-amber-900 hover:bg-amber-50"
+            >
+              {audience === "admin" ? "Manage" : "View request"}
+            </button>
           </div>
-        </div>
-      ) : null}
+        ))}
+      </div>
     </div>
   );
 }

@@ -346,7 +346,7 @@ test("header toolbar has flex-wrap on navigation cluster and focus rings on all 
   );
 });
 
-test("handles empty bookings and missing scheduledAt edge cases gracefully without throwing", () => {
+test("shows unscheduled bookings separately in month view", () => {
   const edgeCaseBookings: CounsellingBookingSummary[] = [
     {
       ...mockBookings[0],
@@ -362,16 +362,16 @@ test("handles empty bookings and missing scheduledAt edge cases gracefully witho
     },
   ];
 
-  assert.doesNotThrow(() => {
-    ReactDOMServer.renderToStaticMarkup(
-      React.createElement(SessionCalendar, {
-        month: "2026-10",
-        bookings: edgeCaseBookings,
-        onMonthChange: () => {},
-        onSelect: () => {},
-      }),
-    );
-  }, "SessionCalendar should render edge case bookings without throwing");
+  const html = ReactDOMServer.renderToStaticMarkup(
+    React.createElement(SessionCalendar, {
+      month: "2026-10",
+      bookings: edgeCaseBookings,
+      onMonthChange: () => {},
+      onSelect: () => {},
+    }),
+  );
+  assert.match(html, /Awaiting schedule \(1\)/);
+  assert.match(html, /View request/);
 });
 
 test("mini calendar datepicker uses roving tabIndex and accessible date labels", () => {
@@ -650,4 +650,3 @@ test("interactive click handler execution toggles sidebar and notifies onSidebar
     internals.H = prevH;
   }
 });
-

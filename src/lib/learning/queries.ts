@@ -1,7 +1,11 @@
+import { after } from "next/server";
+
 import { db } from "@/lib/db";
 import { ensureEnrollmentAccessCode } from "@/lib/enrollments/access-code";
 import type {
   EnrolledCourseSummary,
+  LearningLesson,
+  LearningModule,
   LearningRoomData,
   PublicQuiz,
 } from "./types";
@@ -41,9 +45,8 @@ export async function getEnrolledCourses(
                   id: true,
                   slug: true,
                   progress: {
-                    where: { userId },
+                    where: { userId, completed: true },
                     select: { completed: true },
-                    take: 1,
                   },
                 },
               },
@@ -112,161 +115,195 @@ export async function getFirstEnrolledLesson(userId: string, courseSlug: string)
   return { access: true as const, lessonSlug: selected?.slug ?? null };
 }
 
+type RoomRow = {
+  room: {
+    enrollmentId: string;
+    accessCode: string | null;
+    course: LearningRoomData["course"];
+    modules: Array<{
+      id: string;
+      title: string;
+      label: string | null;
+      description: string | null;
+      displayOrder: number;
+      lessons: Array<{
+        id: string;
+        slug: string;
+        title: string;
+        description: string;
+        type: LearningLesson["type"];
+        durationSeconds: number;
+        displayOrder: number;
+        completed: boolean;
+        watchedSeconds: number;
+        lastPositionSec: number;
+      }>;
+    }>;
+    current: {
+      id: string;
+      content: string | null;
+      youtubeVideoId: string | null;
+      resources: Array<{ id: string; title: string; url: string }>;
+      quiz: {
+        id: string;
+        title: string;
+        description: string | null;
+        passPercent: number;
+        timeLimitSeconds: number | null;
+        questions: PublicQuiz["questions"];
+        latestAttempt: PublicQuiz["latestAttempt"];
+      } | null;
+    } | null;
+  } | null;
+};
+
+/**
+ * Everything the learning room needs, fetched in ONE database round trip.
+ * The database is remote, so each extra query costs hundreds of milliseconds:
+ * the outline is light (no lesson text, no quiz) and only the lesson being
+ * opened carries its content, resources and quiz. Quiz answers (isCorrect)
+ * are never selected.
+ */
 export async function getLearningRoom(
   userId: string,
   courseSlug: string,
   lessonSlug: string,
 ): Promise<LearningRoomData | null> {
-  const enrollment = await db.enrollment.findFirst({
-    where: activeEnrollmentWhere(userId, courseSlug),
-    select: {
-      id: true,
-      accessCode: true,
-      course: {
-        select: {
-          id: true,
-          slug: true,
-          title: true,
-          subject: true,
-          instructorName: true,
-          thumbnailUrl: true,
-          facebookGroupUrl: true,
-          modules: {
-            orderBy: { displayOrder: "asc" },
-            select: {
-              id: true,
-              title: true,
-              label: true,
-              description: true,
-              displayOrder: true,
-              lessons: {
-                orderBy: { displayOrder: "asc" },
-                select: {
-                  id: true,
-                  slug: true,
-                  title: true,
-                  description: true,
-                  type: true,
-                  youtubeVideoId: true,
-                  durationSeconds: true,
-                  content: true,
-                  displayOrder: true,
-                  resources: {
-                    orderBy: { displayOrder: "asc" },
-                    select: { id: true, title: true, url: true },
-                  },
-                  progress: {
-                    where: { userId },
-                    select: {
-                      completed: true,
-                      watchedSeconds: true,
-                      lastPositionSec: true,
-                    },
-                    take: 1,
-                  },
-                  quiz: {
-                    select: {
-                      id: true,
-                      title: true,
-                      description: true,
-      passPercent: true,
-      timeLimitSeconds: true,
-      questions: {
-                        orderBy: { displayOrder: "asc" },
-                        select: {
-                          id: true,
-                          prompt: true,
-                          options: {
-                            orderBy: { displayOrder: "asc" },
-                            select: { id: true, text: true },
-                          },
-                        },
-                      },
-                      attempts: {
-                        where: { userId },
-                        orderBy: { submittedAt: "desc" },
-                        select: {
-                          score: true,
-                          total: true,
-                          percentage: true,
-                          passed: true,
-                        },
-                        take: 1,
-                      },
-                    },
-                  },
-                },
-              },
-            },
-          },
-        },
-      },
-    },
-  });
+  const [row] = await db.$queryRaw<RoomRow[]>`
+    WITH e AS (
+      SELECT en.id, en."accessCode", c.id AS cid, c.slug, c.title, c.subject,
+        c."instructorName", c."thumbnailUrl", c."facebookGroupUrl"
+      FROM "Enrollment" en
+      JOIN "Course" c ON c.id = en."courseId"
+      WHERE en."userId" = ${userId}
+        AND en.status = 'ACTIVE'
+        AND (en."expiresAt" IS NULL OR en."expiresAt" > now())
+        AND c.slug = ${courseSlug}
+        AND c.status = 'PUBLISHED'
+      LIMIT 1
+    ), cur AS (
+      SELECT l.id, l.content, l."youtubeVideoId"
+      FROM "Lesson" l
+      JOIN "CourseModule" m ON m.id = l."moduleId"
+      WHERE m."courseId" = (SELECT cid FROM e) AND l.slug = ${lessonSlug}
+      ORDER BY m."displayOrder", l."displayOrder"
+      LIMIT 1
+    )
+    SELECT (
+      SELECT jsonb_build_object(
+        'enrollmentId', e.id,
+        'accessCode', e."accessCode",
+        'course', jsonb_build_object(
+          'id', e.cid, 'slug', e.slug, 'title', e.title, 'subject', e.subject,
+          'instructorName', e."instructorName", 'thumbnailUrl', e."thumbnailUrl",
+          'facebookGroupUrl', e."facebookGroupUrl"
+        ),
+        'modules', COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'id', m.id, 'title', m.title, 'label', m.label,
+            'description', m.description, 'displayOrder', m."displayOrder",
+            'lessons', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object(
+                'id', l.id, 'slug', l.slug, 'title', l.title, 'description', l.description,
+                'type', l.type, 'durationSeconds', l."durationSeconds",
+                'displayOrder', l."displayOrder",
+                'completed', COALESCE(p.completed, false),
+                'watchedSeconds', COALESCE(p."watchedSeconds", 0),
+                'lastPositionSec', COALESCE(p."lastPositionSec", 0)
+              ) ORDER BY l."displayOrder")
+              FROM "Lesson" l
+              LEFT JOIN "LessonProgress" p ON p."lessonId" = l.id AND p."userId" = ${userId}
+              WHERE l."moduleId" = m.id
+            ), '[]'::jsonb)
+          ) ORDER BY m."displayOrder")
+          FROM "CourseModule" m WHERE m."courseId" = e.cid
+        ), '[]'::jsonb),
+        'current', (
+          SELECT jsonb_build_object(
+            'id', cur.id,
+            'content', cur.content,
+            'youtubeVideoId', cur."youtubeVideoId",
+            'resources', COALESCE((
+              SELECT jsonb_agg(jsonb_build_object('id', r.id, 'title', r.title, 'url', r.url)
+                ORDER BY r."displayOrder")
+              FROM "LessonResource" r WHERE r."lessonId" = cur.id
+            ), '[]'::jsonb),
+            'quiz', (
+              SELECT jsonb_build_object(
+                'id', q.id, 'title', q.title, 'description', q.description,
+                'passPercent', q."passPercent", 'timeLimitSeconds', q."timeLimitSeconds",
+                'questions', COALESCE((
+                  SELECT jsonb_agg(jsonb_build_object(
+                    'id', qq.id, 'prompt', qq.prompt, 'imageUrl', qq."imageUrl",
+                    'options', COALESCE((
+                      SELECT jsonb_agg(jsonb_build_object('id', o.id, 'text', o.text)
+                        ORDER BY o."displayOrder")
+                      FROM "QuizOption" o WHERE o."questionId" = qq.id
+                    ), '[]'::jsonb)
+                  ) ORDER BY qq."displayOrder")
+                  FROM "QuizQuestion" qq WHERE qq."quizId" = q.id
+                ), '[]'::jsonb),
+                'latestAttempt', (
+                  SELECT jsonb_build_object(
+                    'score', a.score, 'total', a.total,
+                    'percentage', a.percentage, 'passed', a.passed
+                  )
+                  FROM "QuizAttempt" a
+                  WHERE a."quizId" = q.id AND a."userId" = ${userId}
+                  ORDER BY a."submittedAt" DESC LIMIT 1
+                )
+              )
+              FROM "Quiz" q WHERE q."lessonId" = cur.id
+            )
+          ) FROM cur
+        )
+      ) FROM e
+    ) AS room
+  `;
 
-  if (!enrollment) return null;
+  const room = row?.room;
+  if (!room || !room.current) return null;
 
-  const modules = enrollment.course.modules.map((module) => ({
+  const modules: LearningModule[] = room.modules.map((module) => ({
     ...module,
     lessons: module.lessons.map((lesson) => ({
-      id: lesson.id,
-      slug: lesson.slug,
-      title: lesson.title,
-      description: lesson.description,
-      type: lesson.type,
-      durationSeconds: lesson.durationSeconds,
-      content: lesson.content,
-      displayOrder: lesson.displayOrder,
-      resources: lesson.resources.filter((resource) => isSafeResourceUrl(resource.url)),
-      completed: lesson.progress[0]?.completed ?? false,
-      watchedSeconds: lesson.progress[0]?.watchedSeconds ?? 0,
-      lastPositionSec: lesson.progress[0]?.lastPositionSec ?? 0,
+      ...lesson,
+      // Text and files are only sent for the lesson that is open.
+      content: lesson.id === room.current!.id ? room.current!.content : null,
+      resources:
+        lesson.id === room.current!.id
+          ? room.current!.resources.filter((resource) => isSafeResourceUrl(resource.url))
+          : [],
     })),
   }));
-  const rawLessons = enrollment.course.modules.flatMap((module) => module.lessons);
+
   const lessons = modules.flatMap((module) => module.lessons);
-  const currentIndex = lessons.findIndex((lesson) => lesson.slug === lessonSlug);
+  const currentIndex = lessons.findIndex((lesson) => lesson.id === room.current!.id);
   if (currentIndex < 0) return null;
 
-  const currentRaw = rawLessons.find((lesson) => lesson.slug === lessonSlug);
   const currentLesson = {
     ...lessons[currentIndex],
-    youtubeVideoId: currentRaw?.youtubeVideoId ?? null,
+    youtubeVideoId: room.current.youtubeVideoId,
   };
   const completed = lessons.filter((lesson) => lesson.completed).length;
-  const quizData = currentRaw?.quiz;
-  const quiz: PublicQuiz | null = quizData
-    ? {
-        id: quizData.id,
-        title: quizData.title,
-        description: quizData.description,
-        passPercent: quizData.passPercent,
-        timeLimitSeconds: quizData.timeLimitSeconds,
-        questions: quizData.questions,
-        latestAttempt: quizData.attempts[0] ?? null,
-      }
-    : null;
 
-  await db.enrollment.update({
-    where: { id: enrollment.id },
-    data: { lastAccessedAt: new Date(), lastLessonId: currentLesson.id },
-  });
+  // Remember where the student is, without making the page wait for the write.
+  after(() =>
+    db.enrollment
+      .update({
+        where: { id: room.enrollmentId },
+        data: { lastAccessedAt: new Date(), lastLessonId: currentLesson.id },
+      })
+      .catch(() => undefined),
+  );
 
   const accessCode =
-    enrollment.accessCode ?? (await ensureEnrollmentAccessCode(enrollment.id));
+    room.accessCode ?? (await ensureEnrollmentAccessCode(room.enrollmentId));
 
   return {
-    enrollmentId: enrollment.id,
+    enrollmentId: room.enrollmentId,
     accessCode,
-    course: {
-      id: enrollment.course.id,
-      slug: enrollment.course.slug,
-      title: enrollment.course.title,
-      subject: enrollment.course.subject,
-      instructorName: enrollment.course.instructorName,
-      thumbnailUrl: enrollment.course.thumbnailUrl,
-      facebookGroupUrl: enrollment.course.facebookGroupUrl,
-    },
+    course: room.course,
     modules,
     currentLesson,
     previousLesson:
@@ -277,7 +314,7 @@ export async function getLearningRoom(
       currentIndex < lessons.length - 1
         ? { slug: lessons[currentIndex + 1].slug, title: lessons[currentIndex + 1].title }
         : null,
-    quiz,
+    quiz: room.current.quiz,
     progress: {
       completed,
       total: lessons.length,

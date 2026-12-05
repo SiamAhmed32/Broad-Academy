@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ClipboardCheck,
   Filter,
@@ -85,9 +85,11 @@ const emptyForm = {
   courseId: "",
 };
 
+const PAGE_SIZE = 15;
+
 const emptyPagination: AdminPaginationMeta = {
   page: 1,
-  limit: 15,
+  limit: PAGE_SIZE,
   total: 0,
   totalPages: 1,
 };
@@ -95,15 +97,18 @@ const emptyPagination: AdminPaginationMeta = {
 export default function AdminExamsPage() {
   const shouldReduceMotion = useReducedMotion();
   const searchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const lastSearchRef = useRef("");
   const { showToast } = useAdminToast();
 
-  const [exams, setExams] = useState<Exam[]>([]);
-  const [pagination, setPagination] = useState<AdminPaginationMeta>(emptyPagination);
+  const [cachedExams, setCachedExams] = useState<Exam[] | null>(null);
+  const [remoteExams, setRemoteExams] = useState<Exam[]>([]);
+  const [remotePagination, setRemotePagination] = useState<AdminPaginationMeta>(emptyPagination);
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
   const [priceFilter, setPriceFilter] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [counts, setCounts] = useState({ DRAFT: 0, PUBLISHED: 0, ARCHIVED: 0 });
   const [courseOptions, setCourseOptions] = useState<Array<{ id: string; title: string }>>([]);
 
@@ -118,14 +123,49 @@ export default function AdminExamsPage() {
   const dialogBodyRef = useRef<HTMLDivElement>(null);
   const savingRef = useRef(false);
 
-  const loadExams = useCallback(async (
+  const applyInitialResponse = useCallback(
+    (result: Awaited<ReturnType<typeof adminFetch<{
+      exams: Exam[];
+      pagination: AdminPaginationMeta;
+      counts: typeof counts;
+    }>>>) => {
+      if (result.success && result.data) {
+        setCounts(result.data.counts);
+        if (result.data.pagination.total <= result.data.exams.length) {
+          setCachedExams(result.data.exams);
+        } else {
+          setCachedExams(null);
+          setRemoteExams(result.data.exams.slice(0, PAGE_SIZE));
+          setRemotePagination({
+            ...result.data.pagination,
+            limit: PAGE_SIZE,
+            totalPages: Math.max(1, Math.ceil(result.data.pagination.total / PAGE_SIZE)),
+          });
+        }
+        setHasLoaded(true);
+      }
+      setLoading(false);
+    },
+    [],
+  );
+
+  const loadInitial = useCallback(async (signal?: AbortSignal) => {
+    const result = await adminFetch<{
+      exams: Exam[];
+      pagination: AdminPaginationMeta;
+      counts: typeof counts;
+    }>("/api/admin/exams?page=1&limit=100", { signal });
+    if (!signal?.aborted) applyInitialResponse(result);
+  }, [applyInitialResponse]);
+
+  const loadRemoteExams = useCallback(async (
     q: string,
     st: string,
     price: string,
     pg: number,
   ) => {
     setLoading(true);
-    const params = new URLSearchParams({ page: String(pg), limit: "15" });
+    const params = new URLSearchParams({ page: String(pg), limit: String(PAGE_SIZE) });
     if (q) params.set("search", q);
     if (st) params.set("status", st);
     if (price) params.set("price", price);
@@ -135,23 +175,73 @@ export default function AdminExamsPage() {
       counts: typeof counts;
     }>(`/api/admin/exams?${params}`);
     if (result.success && result.data) {
-      setExams(result.data.exams);
-      setPagination(result.data.pagination);
+      setRemoteExams(result.data.exams);
+      setRemotePagination(result.data.pagination);
       setCounts(result.data.counts);
+      setHasLoaded(true);
     }
     setLoading(false);
   }, []);
 
+  const reloadExams = useCallback(async () => {
+    if (cachedExams !== null) {
+      await loadInitial();
+    } else {
+      await loadRemoteExams(search, statusFilter, priceFilter, page);
+    }
+  }, [cachedExams, loadInitial, loadRemoteExams, page, priceFilter, search, statusFilter]);
+
   useEffect(() => {
+    const controller = new AbortController();
+    void adminFetch<{
+      exams: Exam[];
+      pagination: AdminPaginationMeta;
+      counts: typeof counts;
+    }>("/api/admin/exams?page=1&limit=100", { signal: controller.signal }).then((res) => {
+      if (!controller.signal.aborted) applyInitialResponse(res);
+    });
+    return () => controller.abort();
+  }, [applyInitialResponse]);
+
+  useEffect(() => {
+    if (!hasLoaded || cachedExams !== null) return;
     if (searchRef.current) clearTimeout(searchRef.current);
-    searchRef.current = setTimeout(
-      () => loadExams(search, statusFilter, priceFilter, page),
-      300,
-    );
+    const searchChanged = search !== lastSearchRef.current;
+    searchRef.current = setTimeout(() => {
+      lastSearchRef.current = search;
+      void loadRemoteExams(search, statusFilter, priceFilter, page);
+    }, searchChanged ? 180 : 0);
     return () => {
       if (searchRef.current) clearTimeout(searchRef.current);
     };
-  }, [search, statusFilter, priceFilter, page, loadExams]);
+  }, [cachedExams, hasLoaded, search, statusFilter, priceFilter, page, loadRemoteExams]);
+
+  const localResult = useMemo(() => {
+    if (cachedExams === null) return null;
+    const query = search.trim().toLowerCase();
+    const filtered = cachedExams.filter((exam) => {
+      if (statusFilter && exam.status !== statusFilter) return false;
+      if (priceFilter === "FREE" && exam.price !== 0) return false;
+      if (priceFilter === "PAID" && exam.price <= 0) return false;
+      if (!query) return true;
+      return (
+        exam.title.toLowerCase().includes(query) ||
+        (exam.code ?? "").toLowerCase().includes(query) ||
+        (exam.description ?? "").toLowerCase().includes(query)
+      );
+    });
+    const total = filtered.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return {
+      exams: filtered.slice(start, start + PAGE_SIZE),
+      pagination: { page: safePage, limit: PAGE_SIZE, total, totalPages },
+    };
+  }, [cachedExams, page, priceFilter, search, statusFilter]);
+
+  const exams = localResult ? localResult.exams : remoteExams;
+  const pagination = localResult ? localResult.pagination : remotePagination;
 
   useEffect(() => {
     void adminFetch<{ courses: Array<{ id: string; title: string }> }>(
@@ -272,7 +362,7 @@ export default function AdminExamsPage() {
 
       showToast(isEditing ? "Exam updated." : "Exam created.");
       closeExamDialog();
-      void loadExams(search, statusFilter, priceFilter, page);
+      void reloadExams();
     } finally {
       savingRef.current = false;
       setSaving(false);
@@ -288,7 +378,7 @@ export default function AdminExamsPage() {
     if (result.success) {
       setDeleteTarget(null);
       showToast("Exam deleted.");
-      loadExams(search, statusFilter, priceFilter, page);
+      void reloadExams();
     } else {
       showToast(result.message ?? "Delete failed.", true);
     }
@@ -397,7 +487,7 @@ export default function AdminExamsPage() {
       </AdminCard>
 
       {/* List */}
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading />
       ) : exams.length === 0 ? (
         <AdminEmpty
@@ -412,7 +502,7 @@ export default function AdminExamsPage() {
         />
       ) : (
         <motion.div
-          className="space-y-3"
+          className={`space-y-3 transition-opacity ${loading ? "opacity-60" : ""}`}
           variants={{ show: { transition: { staggerChildren: 0.05 } } }}
           initial="hidden"
           animate="show"

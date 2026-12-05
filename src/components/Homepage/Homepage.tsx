@@ -1,4 +1,5 @@
 import dynamic from "next/dynamic";
+import { Suspense } from "react";
 
 import { HeroPage } from "./Hero";
 // import CategoryPage from "./CategorySection/CategoryPage";
@@ -23,9 +24,13 @@ const Homepage = async () => {
       <HeroPage />
       <StatsSection />
       {/* <CategoryPage /> */}
-      <CoursePage />
+      <Suspense fallback={<section className="min-h-72" aria-hidden="true" />}>
+        <CoursePage />
+      </Suspense>
       <ConsultationPage />
-      <TestimonialSection />
+      <Suspense fallback={<section className="min-h-48" aria-hidden="true" />}>
+        <TestimonialSection />
+      </Suspense>
       <NewsletterPage />
       <ContactSection />
     </div>

@@ -17,6 +17,9 @@ export function getMailTransporter() {
   const { user, pass } = getEmailConfig();
   return nodemailer.createTransport({
     service: "gmail",
+    connectionTimeout: 8_000,
+    greetingTimeout: 5_000,
+    socketTimeout: 10_000,
     auth: { user, pass },
   });
 }

@@ -161,7 +161,10 @@ export default function AdminStudentExamOverviewPage({
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
-    debounceRef.current = setTimeout(() => void runSearch(search), 300);
+    debounceRef.current = setTimeout(
+      () => void runSearch(search),
+      search.trim().length < 2 ? 0 : 180,
+    );
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
     };
@@ -174,27 +177,6 @@ export default function AdminStudentExamOverviewPage({
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="text-sm">
-        <ol className="flex items-center gap-2 text-slate-400">
-          <li>
-            <Link href="/admin" className="font-medium text-accent hover:underline">
-              Dashboard
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li>
-            <Link href="/admin/exams" className="font-medium text-accent hover:underline">
-              Exam Monitoring
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li className="font-medium text-slate-500" aria-current="page">
-            Student Exam Overview
-          </li>
-        </ol>
-      </nav>
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-[-0.03em] text-navy sm:text-3xl">
           Student Exam Overview

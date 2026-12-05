@@ -4,6 +4,10 @@ import { db } from "@/lib/db";
 import { activeEnrollmentFilter } from "@/lib/students/access";
 import type { NavSession } from "./types";
 
+export const getUnreadNotificationCount = cache((userId: string) =>
+  db.notification.count({ where: { userId, archived: false, read: false } }),
+);
+
 type SessionUser = {
   id: string;
   fullName: string;
@@ -23,13 +27,7 @@ export const getNavSession = cache(async function getNavSession(
   user: SessionUser,
 ): Promise<NavSession> {
   if (user.role === "ADMIN") {
-    const unreadCount = await db.notification.count({
-      where: {
-        userId: user.id,
-        archived: false,
-        read: false,
-      },
-    });
+    const unreadCount = await getUnreadNotificationCount(user.id);
 
     return {
       fullName: user.fullName,
@@ -45,18 +43,12 @@ export const getNavSession = cache(async function getNavSession(
 
   const enrollmentWhere = activeEnrollmentFilter(user.id);
 
-  const [enrollmentCount, unreadCount] = await Promise.all([
-    db.enrollment.count({ where: enrollmentWhere }),
-    db.notification.count({
-      where: {
-        userId: user.id,
-        archived: false,
-        read: false,
-      },
-    }),
+  const [enrollment, unreadCount] = await Promise.all([
+    db.enrollment.findFirst({ where: enrollmentWhere, select: { id: true } }),
+    getUnreadNotificationCount(user.id),
   ]);
 
-  const hasEnrollment = enrollmentCount > 0;
+  const hasEnrollment = Boolean(enrollment);
 
   return {
     fullName: user.fullName,

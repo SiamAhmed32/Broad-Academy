@@ -6,20 +6,6 @@ import { db } from "@/lib/db";
 import { SESSION_COOKIE_NAME } from "@/lib/auth/constants";
 import { hashValue } from "@/lib/auth/security";
 
-const sessionUserSelect = {
-  id: true,
-  fullName: true,
-  email: true,
-  phone: true,
-  role: true,
-  adminRole: true,
-  permissions: true,
-  status: true,
-  studentId: true,
-  avatarUrl: true,
-  classLevel: true,
-} as const;
-
 export type AuthenticatedUser = {
   id: string;
   fullName: string;
@@ -37,41 +23,48 @@ export type AuthenticatedUser = {
 export type AuthenticatedSession = {
   sessionId: string;
   user: AuthenticatedUser;
+  unreadNotificationCount: number;
 };
 
 export const getAuthenticatedSession = cache(async (): Promise<AuthenticatedSession | null> => {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) return null;
 
-  const session = await db.session.findUnique({
-    where: { tokenHash: hashValue(token) },
-    select: {
-      id: true,
-      expiresAt: true,
-      lastUsedAt: true,
-      user: {
-        select: sessionUserSelect,
-      },
-    },
-  });
+  // Resolve the session, user, and unread notification count in one round trip.
+  const [session] = await db.$queryRaw<
+    Array<
+      AuthenticatedUser & {
+        sessionId: string;
+        expiresAt: Date;
+        lastUsedAt: Date;
+        unreadNotificationCount: number;
+      }
+    >
+  >`
+    SELECT s.id AS "sessionId", s."expiresAt", s."lastUsedAt",
+      (SELECT count(*)::int FROM "Notification" n WHERE n."userId" = u.id AND n.archived = false AND n.read = false) AS "unreadNotificationCount",
+      u.id, u."fullName", u.email, u.phone, u.role::text AS role,
+      u."adminRole"::text AS "adminRole", u.permissions, u.status::text AS status,
+      u."studentId", u."avatarUrl", u."classLevel"
+    FROM "Session" s
+    JOIN "User" u ON u.id = s."userId"
+    WHERE s."tokenHash" = ${hashValue(token)}
+  `;
 
-  if (!session || session.expiresAt <= new Date() || session.user.status !== "ACTIVE") {
-    return null;
-  }
+  if (!session) return null;
 
-  if (Date.now() - session.lastUsedAt.getTime() > 5 * 60 * 1000) {
+  const { sessionId, expiresAt, lastUsedAt, unreadNotificationCount, ...user } = session;
+  if (expiresAt <= new Date() || user.status !== "ACTIVE") return null;
+  if (Date.now() - lastUsedAt.getTime() > 5 * 60 * 1000) {
     void db.session
       .update({
-        where: { id: session.id },
+        where: { id: sessionId },
         data: { lastUsedAt: new Date() },
       })
       .catch(() => undefined);
   }
 
-  return {
-    sessionId: session.id,
-    user: session.user,
-  };
+  return { sessionId, user, unreadNotificationCount: Number(unreadNotificationCount) || 0 };
 });
 
 export const getCurrentUser = cache(async () => {

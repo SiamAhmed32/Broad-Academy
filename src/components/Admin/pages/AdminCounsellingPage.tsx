@@ -7,6 +7,7 @@ import {
   Archive,
   Banknote,
   CalendarClock,
+  CalendarDays,
   CheckCircle2,
   Clock,
   ExternalLink,
@@ -14,9 +15,11 @@ import {
   FileText,
   Inbox,
   Link as LinkIcon,
+  List,
   RotateCcw,
   Save,
   Search,
+  SlidersHorizontal,
   Trash2,
   UserRound,
   XCircle,
@@ -30,9 +33,9 @@ import {
   AdminConfirmDialog,
   AdminEmpty,
   AdminField,
+  AdminHeaderActions,
   AdminInput,
   AdminLoading,
-  AdminPageHeader,
   AdminPagination,
   AdminSelect,
   AdminTextarea,
@@ -40,8 +43,10 @@ import {
   useAdminToast,
 } from "@/components/Admin";
 import AdminSessionFiles from "@/components/Admin/counselling/AdminSessionFiles";
+import { SessionCalendar } from "@/components/Dashboard/counselling/SessionCalendar";
 import Modal from "@/components/reusables/Modal";
 import { adminFetch, formatAdminDate } from "@/lib/admin/client";
+import { dhakaDateKey } from "@/lib/counselling/calendar";
 import { PAYMENT_STATUS_LABELS } from "@/lib/counselling/payment";
 import {
   formatSessionDateTime,
@@ -58,6 +63,7 @@ type PaymentStatus =
   | "PAID"
   | "WAIVED";
 type ListView = "active" | "archived";
+type Layout = "list" | "calendar";
 
 type BookingFile = {
   id: string;
@@ -142,7 +148,13 @@ export default function AdminCounsellingPage() {
   const [pagination, setPagination] = useState(emptyPagination);
   const [counts, setCounts] = useState<Counts>(emptyCounts);
   const [view, setView] = useState<ListView>("active");
+  const [layout, setLayout] = useState<Layout>("list");
+  // Calendar month shown (YYYY-MM, Bangladesh time).
+  const [month, setMonth] = useState(() => dhakaDateKey(new Date()).slice(0, 7));
+  // The calendar only makes sense for live records; the archive stays a list.
+  const showCalendar = layout === "calendar" && view === "active";
   const [search, setSearch] = useState("");
+  const [showFilters, setShowFilters] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const requestVersion = useRef(0);
   const pendingQuery = useRef<string | null>(null);
@@ -164,18 +176,20 @@ export default function AdminCounsellingPage() {
 
   const loadBookings = useCallback(async (silent = false) => {
     const params = new URLSearchParams({
-      page: String(page),
-      limit: String(emptyPagination.limit),
+      // The calendar needs every session in the month, so it loads all pages below.
+      page: String(showCalendar ? 1 : page),
+      limit: showCalendar ? "50" : String(emptyPagination.limit),
       view,
       sort,
     });
+    if (showCalendar) params.set("month", month);
     if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
     if (status) params.set("status", status);
     if (paymentStatus) params.set("paymentStatus", paymentStatus);
     if (subject) params.set("subject", subject);
     if (educationLevel) params.set("educationLevel", educationLevel);
-    if (dateFrom) params.set("dateFrom", new Date(`${dateFrom}T00:00:00`).toISOString());
-    if (dateTo) params.set("dateTo", new Date(`${dateTo}T23:59:59`).toISOString());
+    if (dateFrom && !showCalendar) params.set("dateFrom", new Date(`${dateFrom}T00:00:00`).toISOString());
+    if (dateTo && !showCalendar) params.set("dateTo", new Date(`${dateTo}T23:59:59`).toISOString());
 
     const query = params.toString();
     if (pendingQuery.current === query) return;
@@ -191,6 +205,17 @@ export default function AdminCounsellingPage() {
     }>(`/api/admin/counselling?${query}`);
 
     if (version !== requestVersion.current) return;
+
+    if (showCalendar && response.success && response.data) {
+      for (let next = 2; next <= response.data.pagination.totalPages; next++) {
+        const more = await adminFetch<{ bookings: Booking[] }>(
+          `/api/admin/counselling?${new URLSearchParams({ ...Object.fromEntries(params), page: String(next) })}`,
+        );
+        if (version !== requestVersion.current) return;
+        if (!more.success || !more.data) break;
+        response.data.bookings.push(...more.data.bookings);
+      }
+    }
     pendingQuery.current = null;
 
     if (response.success && response.data) {
@@ -212,9 +237,11 @@ export default function AdminCounsellingPage() {
     dateFrom,
     dateTo,
     educationLevel,
+    month,
     page,
     paymentStatus,
     debouncedSearch,
+    showCalendar,
     showToast,
     sort,
     status,
@@ -223,7 +250,7 @@ export default function AdminCounsellingPage() {
   ]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => setDebouncedSearch(search), 250);
+    const timer = window.setTimeout(() => setDebouncedSearch(search), search ? 180 : 0);
     return () => window.clearTimeout(timer);
   }, [search]);
 
@@ -257,6 +284,19 @@ export default function AdminCounsellingPage() {
     setPage(1);
     setSelected(null);
   }
+
+  function changeLayout(next: Layout) {
+    if (next === layout) return;
+    setLayout(next);
+    setPage(1);
+    setSelected(null);
+    // Show the loader instead of the other layout's data while it loads.
+    setBookings([]);
+    setHasLoaded(false);
+  }
+
+  const compactControl = "h-9 w-auto max-w-full rounded-lg border-slate-200 bg-white px-2.5 text-xs font-medium sm:text-sm";
+  const advancedFilterCount = [paymentStatus, educationLevel, ...(!showCalendar ? [dateFrom, dateTo] : [])].filter(Boolean).length;
 
   function clearFilters() {
     setSearch("");
@@ -297,11 +337,6 @@ export default function AdminCounsellingPage() {
 
   return (
     <div>
-      <AdminPageHeader
-        title="Counselling operations"
-        description="Manage requests at scale with a compact queue, detailed session workspace, archive lifecycle, and protected record deletion."
-      />
-
       <CounsellingGuideSettings />
 
       <div className="mb-5 grid gap-3 sm:grid-cols-5">
@@ -312,79 +347,103 @@ export default function AdminCounsellingPage() {
         <StatCard label="Archived" value={counts.ARCHIVED} icon={Archive} accent="text-violet-600" />
       </div>
 
-      <AdminCard className="mb-5 overflow-hidden p-0">
-        <div className="flex flex-col gap-4 border-b border-slate-200 p-4 sm:p-5 lg:flex-row lg:items-center lg:justify-between">
-          <div className="inline-flex w-fit rounded-xl border border-slate-200 bg-slate-50 p-1">
-            <TabButton
-              active={view === "active"}
-              label="Active records"
-              count={activeTotal}
-              icon={Inbox}
-              onClick={() => changeView("active")}
-            />
-            <TabButton
-              active={view === "archived"}
-              label="Archive"
-              count={counts.ARCHIVED}
-              icon={Archive}
-              onClick={() => changeView("archived")}
-            />
-          </div>
-          <p className="text-xs text-slate-500">
-            Completed and cancelled sessions auto-archive after 90 days.
-          </p>
+      {view === "active" ? (
+        <AdminHeaderActions>
+          <LayoutToggle value={layout} onChange={changeLayout} />
+        </AdminHeaderActions>
+      ) : null}
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+        <div className="inline-flex w-fit rounded-xl border border-slate-200 bg-white p-1">
+          <TabButton active={view === "active"} label="Active records" count={activeTotal} icon={Inbox} onClick={() => changeView("active")} />
+          <TabButton active={view === "archived"} label="Archive" count={counts.ARCHIVED} icon={Archive} onClick={() => changeView("archived")} />
         </div>
+        <p className="text-xs text-slate-500">Completed and cancelled sessions auto-archive after 90 days.</p>
+      </div>
 
-        <div className="grid gap-3 p-4 sm:p-5 lg:grid-cols-4">
-          <div className="relative lg:col-span-2">
-            <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+      <AdminCard className="mb-3 rounded-xl p-2 sm:px-2.5 sm:py-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative min-w-0 flex-[1_1_100%] lg:flex-[1_1_16rem]">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
             <AdminInput
-              className="pl-10"
+              className="h-9 rounded-lg border-slate-200 bg-slate-50/40 pl-9 text-sm focus:bg-white"
               value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
+              onChange={(event) => { setSearch(event.target.value); setPage(1); }}
               placeholder="Search name, phone, email, school or transaction ID..."
+              aria-label="Search counselling requests"
             />
           </div>
-          <AdminSelect value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
+          <AdminSelect className={compactControl} aria-label="Session status" value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }}>
             <option value="">All session statuses</option>
             <option value="PENDING">Pending</option>
             <option value="CONFIRMED">Confirmed</option>
             <option value="COMPLETED">Completed</option>
             <option value="CANCELLED">Cancelled</option>
           </AdminSelect>
-          <AdminSelect value={paymentStatus} onChange={(event) => { setPaymentStatus(event.target.value); setPage(1); }}>
-            <option value="">All payment statuses</option>
-            {Object.entries(PAYMENT_STATUS_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
-            ))}
-          </AdminSelect>
-          <AdminSelect value={educationLevel} onChange={(event) => { setEducationLevel(event.target.value); setPage(1); }}>
-            <option value="">All classes</option>
-            {filters.educationLevels.map((item) => <option key={item} value={item}>{item}</option>)}
-          </AdminSelect>
-          <AdminInput type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} aria-label="Session date from" title="Session date from" />
-          <AdminInput type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} aria-label="Session date to" title="Session date to" />
-          <AdminSelect value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
-            <option value="newest">Newest requests</option>
-            <option value="oldest">Oldest requests</option>
-            <option value="session-soonest">Session date: soonest</option>
-            <option value="session-latest">Session date: latest</option>
-            <option value="name-asc">Student name A–Z</option>
-          </AdminSelect>
-          <div className="flex items-center gap-2">
-            <AdminButton variant="ghost" onClick={clearFilters}>
+          {!showCalendar && (
+            <AdminSelect className={compactControl} aria-label="Sort requests" value={sort} onChange={(event) => { setSort(event.target.value); setPage(1); }}>
+              <option value="newest">Newest requests</option>
+              <option value="oldest">Oldest requests</option>
+              <option value="session-soonest">Session date: soonest</option>
+              <option value="session-latest">Session date: latest</option>
+              <option value="name-asc">Student name A–Z</option>
+            </AdminSelect>
+          )}
+          <AdminButton
+            variant={showFilters || advancedFilterCount ? "secondary" : "ghost"}
+            size="sm"
+            className="h-9 rounded-lg"
+            aria-expanded={showFilters}
+            aria-controls="counselling-advanced-filters"
+            onClick={() => setShowFilters((open) => !open)}
+          >
+            <SlidersHorizontal className="size-4" /> Filters{advancedFilterCount ? ` (${advancedFilterCount})` : ""}
+          </AdminButton>
+          <AdminButton variant="ghost" size="sm" className="h-9 rounded-lg" onClick={() => void loadBookings()} isLoading={loading}>
+            <RotateCcw className="size-4" /> Refresh
+          </AdminButton>
+        </div>
+        <div id="counselling-advanced-filters" hidden={!showFilters} className="mt-2 border-t border-slate-200 pt-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <AdminSelect className={compactControl} aria-label="Payment status" value={paymentStatus} onChange={(event) => { setPaymentStatus(event.target.value); setPage(1); }}>
+              <option value="">All payment statuses</option>
+              {Object.entries(PAYMENT_STATUS_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>{label}</option>
+              ))}
+            </AdminSelect>
+            <AdminSelect className={compactControl} aria-label="Class level" value={educationLevel} onChange={(event) => { setEducationLevel(event.target.value); setPage(1); }}>
+              <option value="">All classes</option>
+              {filters.educationLevels.map((item) => <option key={item} value={item}>{item}</option>)}
+            </AdminSelect>
+            {!showCalendar && (
+              <>
+                <AdminInput className={compactControl} type="date" value={dateFrom} onChange={(event) => { setDateFrom(event.target.value); setPage(1); }} aria-label="Session date from" title="Session date from" />
+                <AdminInput className={compactControl} type="date" value={dateTo} min={dateFrom || undefined} onChange={(event) => { setDateTo(event.target.value); setPage(1); }} aria-label="Session date to" title="Session date to" />
+              </>
+            )}
+            <AdminButton variant="ghost" size="sm" className="h-9 rounded-lg" onClick={clearFilters}>
               Clear filters
-            </AdminButton>
-            <AdminButton variant="secondary" onClick={() => void loadBookings()} isLoading={loading}>
-              <RotateCcw className="h-4 w-4" /> Refresh
             </AdminButton>
           </div>
         </div>
       </AdminCard>
 
+      {showCalendar ? (
+        <div className={loading && hasLoaded ? "opacity-70 transition-opacity" : "transition-opacity"}>
+          {!hasLoaded ? (
+            <AdminCard className="overflow-hidden p-0">
+              <AdminLoading label="Loading counselling sessions..." />
+            </AdminCard>
+          ) : (
+            <SessionCalendar
+              audience="admin"
+              month={month}
+              bookings={bookings}
+              onMonthChange={setMonth}
+              onSelect={(booking) => setSelected(booking)}
+            />
+          )}
+        </div>
+      ) : (
       <AdminCard className="overflow-hidden p-0">
         {loading && !hasLoaded ? (
           <AdminLoading label="Loading counselling sessions..." />
@@ -474,6 +533,7 @@ export default function AdminCounsellingPage() {
           </>
         )}
       </AdminCard>
+      )}
 
       <Modal
         isOpen={selected !== null}
@@ -513,6 +573,35 @@ export default function AdminCounsellingPage() {
         onCancel={() => setDeleteTarget(null)}
         onConfirm={(note) => void deleteBooking(note)}
       />
+    </div>
+  );
+}
+
+function LayoutToggle({ value, onChange }: { value: Layout; onChange: (value: Layout) => void }) {
+  const options = [
+    { id: "list" as const, label: "List", icon: List },
+    { id: "calendar" as const, label: "Calendar", icon: CalendarDays },
+  ];
+  return (
+    <div
+      role="group"
+      aria-label="Sessions layout"
+      className="inline-flex items-center rounded-xl border border-slate-200 bg-slate-100/90 p-1 shadow-2xs"
+    >
+      {options.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onChange(id)}
+          aria-pressed={value === id}
+          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
+            value === id ? "bg-white text-navy shadow-xs" : "text-slate-500 hover:text-navy"
+          }`}
+        >
+          <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+          <span className="hidden sm:inline">{label}</span>
+        </button>
+      ))}
     </div>
   );
 }
@@ -900,7 +989,7 @@ function TabButton({ active, label, count, icon: Icon, onClick }: { active: bool
     <button
       type="button"
       onClick={onClick}
-      className={`inline-flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-semibold transition ${
+      className={`inline-flex items-center gap-2 rounded-lg px-3 py-1 text-sm font-semibold transition ${
         active ? "bg-navy text-white shadow-sm" : "text-slate-600 hover:bg-white"
       }`}
     >

@@ -1,7 +1,7 @@
 import { PrismaNeon } from "@prisma/adapter-neon";
 import { PrismaClient } from "@/generated/prisma/client";
 
-const PRISMA_CLIENT_VERSION = 18;
+const PRISMA_CLIENT_VERSION = 20;
 
 const globalForPrisma = globalThis as unknown as {
   prisma: PrismaClient | undefined;
@@ -79,7 +79,7 @@ function createPrismaClient() {
     throw new Error("DATABASE_URL is not configured.");
   }
 
-  const adapter = new PrismaNeon({ connectionString });
+  const adapter = new PrismaNeon({ connectionString, connectionTimeoutMillis: 10_000 });
   return new PrismaClient({ adapter });
 }
 

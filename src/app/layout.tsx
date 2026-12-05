@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Hind_Siliguri, Inter } from "next/font/google";
 import "./globals.css";
 import { FloatingScrollToTop } from "@/components/Layout/Footer/BackToTop";
@@ -8,6 +9,7 @@ import { getCurrentUser } from "@/lib/auth/session";
 import { getNavSession } from "@/lib/nav/session";
 import { getSiteUrl } from "@/lib/site/url";
 import { Analytics } from "@vercel/analytics/next";
+import Script from "next/script";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -44,16 +46,29 @@ export const metadata: Metadata = {
   description: "Learn Today, Lead Tomorrow, Grow to Infinity.",
 };
 
-export default async function RootLayout({
+async function MobileNavigation() {
+  const user = await getCurrentUser();
+  const navSession = user ? await getNavSession(user) : null;
+
+  return (
+    <MobileBottomNav
+      canViewNotifications={navSession?.canViewNotifications ?? false}
+      signedIn={Boolean(user)}
+      initialUnreadCount={navSession?.unreadCount ?? 0}
+    />
+  );
+}
+
+// Google Analytics 4 only loads when a measurement ID (G-XXXXXXXXXX) is configured.
+const GA_MEASUREMENT_ID = /^G-[A-Z0-9]+$/.test(process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID ?? "")
+  ? process.env.NEXT_PUBLIC_GA_MEASUREMENT_ID
+  : undefined;
+
+export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  // getCurrentUser/getNavSession are React cache()'d, so pages that also go
-  // through Layout.tsx (which fetches the same session) do not re-query.
-  const user = await getCurrentUser();
-  const navSession = user ? await getNavSession(user) : null;
-
   return (
     <html
       lang="en"
@@ -63,13 +78,22 @@ export default async function RootLayout({
         <div id="top" className="h-px w-full shrink-0" aria-hidden="true" />
         {children}
         <FloatingScrollToTop />
-        <MobileBottomNav
-          canViewNotifications={navSession?.canViewNotifications ?? false}
-          signedIn={Boolean(user)}
-          initialUnreadCount={navSession?.unreadCount ?? 0}
-        />
+        <Suspense fallback={null}>
+          <MobileNavigation />
+        </Suspense>
         <AppToaster />
         <Analytics />
+        {GA_MEASUREMENT_ID ? (
+          <>
+            <Script
+              src={`https://www.googletagmanager.com/gtag/js?id=${GA_MEASUREMENT_ID}`}
+              strategy="afterInteractive"
+            />
+            <Script id="ga4-init" strategy="afterInteractive">
+              {`window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','${GA_MEASUREMENT_ID}');`}
+            </Script>
+          </>
+        ) : null}
       </body>
     </html>
   );

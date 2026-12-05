@@ -99,14 +99,14 @@ export default function CourseDetailPage({
           >
             <div className="overflow-hidden rounded-3xl border border-navy/10 bg-white shadow-[0_24px_60px_-24px_rgba(22,51,81,.38)] lg:sticky lg:top-24 lg:max-h-[calc(100dvh-7.5rem)] lg:overflow-y-auto lg:[scrollbar-width:thin]">
               <div className="md:grid md:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] md:items-center lg:block">
-                <div className="relative aspect-video overflow-hidden bg-heroBg md:m-5 md:mr-0 md:rounded-2xl lg:m-0 lg:rounded-none">
+                <div className="relative aspect-[4/3] overflow-hidden bg-heroBg md:m-5 md:mr-0 md:rounded-2xl lg:m-0 lg:rounded-none">
                   <Image
                     src={course.thumbnailUrl}
                     alt={course.title}
                     fill
                     preload
                     sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 380px"
-                    className="object-cover"
+                    className="object-cover object-top"
                   />
                 </div>
 

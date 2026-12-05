@@ -497,6 +497,7 @@ model Enrollment {
   @@unique([userId, courseId])
   @@index([userId, status])
   @@index([courseId, status])
+  @@index([enrolledAt])
   @@index([source, status])
   @@index([grantedById])
 }
@@ -564,6 +565,7 @@ model Quiz {
 }
 
 model QuizQuestion {
+  imageUrl     String?
   id           String       @id @default(cuid())
   quizId       String
   prompt       String
@@ -881,6 +883,7 @@ model ExamAttempt {
   exam         Exam        @relation(fields: [examId], references: [id], onDelete: Cascade)
 
   @@index([userId, examId, submittedAt])
+  @@index([userId, submittedAt])
+  @@index([submittedAt])
   @@index([examId])
 }
-

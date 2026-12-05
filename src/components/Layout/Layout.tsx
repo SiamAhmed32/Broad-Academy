@@ -1,12 +1,16 @@
-import React, { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Footer } from "./Footer";
 import { Navbar } from "./Navbar";
 import { getCurrentUser } from "@/lib/auth/session";
 import { getNavSession } from "@/lib/nav/session";
 
-const Layout = async ({ children }: { children: ReactNode }) => {
+async function DesktopNavigation() {
   const user = await getCurrentUser();
   const navSession = user ? await getNavSession(user) : null;
+  return <Navbar navSession={navSession} />;
+}
+
+const Layout = ({ children }: { children: ReactNode }) => {
 
   return (
     <>
@@ -17,7 +21,9 @@ const Layout = async ({ children }: { children: ReactNode }) => {
         that used to live here would just be a second, weaker copy of it.
       */}
       <header className="sticky top-0 z-[100] hidden border-b border-btnBg/10 bg-[#e8f1fd]/95 backdrop-blur-md shadow-[0_2px_12px_rgba(22,51,81,0.06)] lg:block">
-        <Navbar navSession={navSession} />
+        <Suspense fallback={<div className="h-20" aria-hidden="true" />}>
+          <DesktopNavigation />
+        </Suspense>
       </header>
       <main className="flex-1">
         {children}

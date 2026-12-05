@@ -215,6 +215,7 @@ export const adminQuizSchema = z.object({
     .array(
       z.object({
         prompt: z.string().trim().min(3).max(500),
+        imageUrl: z.string().trim().max(500).refine(isSafeStoredImageReference, 'Invalid image link.').optional().nullable(),
         explanation: z.string().trim().max(500).optional().nullable(),
         explanationVideoUrl: explanationVideoUrlSchema,
         displayOrder: z.coerce.number().int().min(0),

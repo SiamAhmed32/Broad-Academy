@@ -35,6 +35,7 @@ export type PublicQuiz = {
   questions: Array<{
     id: string;
     prompt: string;
+    imageUrl: string | null;
     options: Array<{ id: string; text: string }>;
   }>;
   latestAttempt: {

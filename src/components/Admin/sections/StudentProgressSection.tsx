@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
 import { Eye, Search, Users } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   AdminAvatar,
@@ -115,7 +115,10 @@ export function StudentProgressSection({ onTotalChange }: StudentProgressSection
   const [page, setPage] = useState(1);
 
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const lastSearchRef = useRef("");
+  const hasMountedRef = useRef(false);
 
   const loadStudents = useCallback(async () => {
     setLoading(true);
@@ -141,6 +144,7 @@ export function StudentProgressSection({ onTotalChange }: StudentProgressSection
       setSscBatches(res.data.sscBatches ?? []);
       setPagination(res.data.pagination);
       setTruncated(res.data.truncated);
+      setHasLoaded(true);
       setErrorMessage(null);
       onTotalChange?.(res.data.summary.total);
     } else {
@@ -150,9 +154,13 @@ export function StudentProgressSection({ onTotalChange }: StudentProgressSection
   }, [classLevel, courseId, onTotalChange, page, search, sort, sscBatch, status]);
 
   useEffect(() => {
-    const timer = window.setTimeout(() => void loadStudents(), 280);
+    const delay =
+      !hasMountedRef.current || search === lastSearchRef.current ? 0 : 180;
+    hasMountedRef.current = true;
+    lastSearchRef.current = search;
+    const timer = window.setTimeout(() => void loadStudents(), delay);
     return () => window.clearTimeout(timer);
-  }, [loadStudents]);
+  }, [loadStudents, search]);
 
   useEffect(() => {
     void adminFetch<{ courses: CourseOption[] }>(
@@ -333,7 +341,7 @@ export function StudentProgressSection({ onTotalChange }: StudentProgressSection
           ) : null}
         </div>
 
-        {loading ? (
+        {loading && !hasLoaded ? (
           <AdminLoading label="Loading student progress..." />
         ) : errorMessage ? (
           <div className="px-5 py-6">
@@ -350,7 +358,7 @@ export function StudentProgressSection({ onTotalChange }: StudentProgressSection
           />
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
               <table className="w-full min-w-[980px] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/80">
                   <tr>

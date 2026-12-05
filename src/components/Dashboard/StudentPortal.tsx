@@ -241,6 +241,7 @@ export default function StudentPortal({
                 <button
                   type="button"
                   onClick={() => setCounsellingView("list")}
+                  aria-label="List"
                   aria-pressed={counsellingView === "list"}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                     counsellingView === "list"
@@ -254,6 +255,7 @@ export default function StudentPortal({
                 <button
                   type="button"
                   onClick={() => setCounsellingView("calendar")}
+                  aria-label="Calendar"
                   aria-pressed={counsellingView === "calendar"}
                   className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold transition ${
                     counsellingView === "calendar"
@@ -372,7 +374,6 @@ export default function StudentPortal({
                     profile={profile}
                     notify={showToast}
                     view={counsellingView}
-                    onViewChange={setCounsellingView}
                   />
                 ) : activeTab === "progress" ? (
                   <Progress data={data} />

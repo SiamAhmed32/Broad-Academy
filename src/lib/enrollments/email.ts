@@ -117,6 +117,8 @@ export async function sendEnrollmentDecisionEmail(data: {
   courseTitle: string;
   courseSlug: string;
   approved: boolean;
+  directGrant?: boolean;
+  withdrawn?: boolean;
   reviewNote: string | null;
 }) {
   const from = sender();
@@ -126,18 +128,20 @@ export async function sendEnrollmentDecisionEmail(data: {
   const courseUrl = `${siteUrl}/courses/${encodeURIComponent(data.courseSlug)}`;
 
   const heading = data.approved
-    ? "Your course access is now active"
-    : "Your enrollment needs a correction";
+    ? "Welcome! Your course access is ready"
+    : data.withdrawn ? "Your course access has been withdrawn" : "Your enrollment needs a correction";
 
   const intro = data.approved
-    ? `Great news — your payment for <strong>${escapeHtml(data.courseTitle)}</strong> has been verified. You can start learning right away from your student dashboard.`
-    : `We reviewed your payment proof for <strong>${escapeHtml(data.courseTitle)}</strong>, but we could not approve it yet.${
+    ? `${data.directGrant ? "You now have access to" : "Your enrollment has been approved for"} <strong>${escapeHtml(data.courseTitle)}</strong>. Congratulations, and best wishes for your studies! Welcome to Broad Academy.`
+    : data.withdrawn
+      ? `Your access to <strong>${escapeHtml(data.courseTitle)}</strong> has been removed while our team reviews your enrollment. You can check the request status from your student dashboard.`
+      : `We reviewed your payment proof for <strong>${escapeHtml(data.courseTitle)}</strong>, but we could not approve it yet.${
         data.reviewNote
           ? ` Reason: <strong>${escapeHtml(data.reviewNote)}</strong>.`
           : ""
       } You can submit corrected proof from the course page.`;
 
-  await getMailTransporter().sendMail({
+  const result = await getMailTransporter().sendMail({
     from: `"Broad Academy" <${from}>`,
     to: data.studentEmail,
     subject: `${heading} — ${data.courseTitle}`,
@@ -147,8 +151,8 @@ export async function sendEnrollmentDecisionEmail(data: {
       heading,
       "",
       data.approved
-        ? `Start learning: ${learnUrl}`
-        : `Resubmit from: ${courseUrl}`,
+        ? `Congratulations, and best wishes for your studies! Start learning: ${learnUrl}`
+        : data.withdrawn ? `Check your enrollment status: ${dashboardUrl}?tab=enrollments` : `Resubmit from: ${courseUrl}`,
       data.reviewNote ? `Note: ${data.reviewNote}` : "",
     ]
       .filter(Boolean)
@@ -164,7 +168,7 @@ export async function sendEnrollmentDecisionEmail(data: {
         { label: "Course", value: data.courseTitle },
         {
           label: "Status",
-          value: data.approved ? "Access active" : "Needs resubmission",
+          value: data.approved ? "Access active" : data.withdrawn ? "Under review" : "Needs resubmission",
         },
         ...(data.reviewNote
           ? [{ label: "Team note", value: data.reviewNote }]
@@ -172,11 +176,15 @@ export async function sendEnrollmentDecisionEmail(data: {
       ],
       cta: data.approved
         ? { label: "Start learning now", href: learnUrl }
-        : { label: "Resubmit payment proof", href: courseUrl },
-      secondaryCta: { label: "Open student dashboard", href: dashboardUrl },
+        : data.withdrawn ? { label: "Check enrollment status", href: `${dashboardUrl}?tab=enrollments` } : { label: "Resubmit payment proof", href: courseUrl },
+      secondaryCta: data.withdrawn ? undefined : { label: "Open student dashboard", href: dashboardUrl },
       note: data.approved
-        ? "Your progress will sync automatically as you complete lessons."
-        : "Double-check the bKash amount, transaction ID, and screenshot before submitting again.",
+        ? "Warm wishes, the Broad Academy team"
+        : data.withdrawn ? "Please contact Broad Academy if you have questions about this change." : "Double-check the bKash amount, transaction ID, and screenshot before submitting again.",
     }),
   });
+  if (!result.accepted.length) {
+    throw Object.assign(new Error("Enrollment email recipient was not accepted."), { code: "NO_ACCEPTED_RECIPIENT" });
+  }
+  return { messageId: result.messageId };
 }

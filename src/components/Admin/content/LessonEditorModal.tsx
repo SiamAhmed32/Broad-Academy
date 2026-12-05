@@ -33,7 +33,7 @@ import {
 } from "./types";
 
 export type LessonEditorState =
-  | { mode: "create"; moduleId: string }
+  | { mode: "create"; moduleId: string; defaultType?: LessonType }
   | { mode: "edit"; lessonId: string; justCreated?: boolean };
 
 type LessonEditorModalProps = {
@@ -68,7 +68,11 @@ export function LessonEditorModal({
     moduleId = editor.moduleId;
   }
 
-  const formKey = editor?.mode === "edit" ? `edit-${editor.lessonId}` : `new-${moduleId}`;
+  const initialType = editor?.mode === "create" ? editor.defaultType : undefined;
+  const formKey =
+    editor?.mode === "edit"
+      ? `edit-${editor.lessonId}`
+      : `new-${moduleId}-${initialType ?? "VIDEO"}`;
 
   return (
     <Modal isOpen={editor !== null} onClose={onClose} title="Lesson" size="lg">
@@ -77,6 +81,7 @@ export function LessonEditorModal({
           key={formKey}
           lesson={lesson}
           initialModuleId={moduleId}
+          initialType={initialType}
           justCreated={editor.mode === "edit" && Boolean(editor.justCreated)}
           modules={modules}
           onClose={onClose}
@@ -93,6 +98,7 @@ type FormErrors = Partial<Record<"title" | "description" | "youtube" | "duration
 function LessonEditorForm({
   lesson,
   initialModuleId,
+  initialType,
   justCreated,
   modules,
   onClose,
@@ -101,6 +107,7 @@ function LessonEditorForm({
 }: {
   lesson?: Lesson;
   initialModuleId: string;
+  initialType?: LessonType;
   justCreated: boolean;
   modules: Module[];
   onClose: () => void;
@@ -110,7 +117,7 @@ function LessonEditorForm({
   const isEdit = Boolean(lesson);
   const { showToast } = useAdminToast();
 
-  const [type, setType] = useState<LessonType>(lesson?.type ?? "VIDEO");
+  const [type, setType] = useState<LessonType>(lesson?.type ?? initialType ?? "VIDEO");
   const [moduleId, setModuleId] = useState(initialModuleId);
   const [title, setTitle] = useState(lesson?.title ?? "");
   const [description, setDescription] = useState(

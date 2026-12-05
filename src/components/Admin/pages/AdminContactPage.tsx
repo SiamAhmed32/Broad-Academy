@@ -13,7 +13,7 @@ import {
   Send,
   UserRound,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AdminBadge,
@@ -61,35 +61,76 @@ const statusLabel = {
   ARCHIVED: "Archived",
 };
 
+const PAGE_SIZE = 10;
+
 const emptyPagination: AdminPaginationMeta = {
   page: 1,
-  limit: 10,
+  limit: PAGE_SIZE,
   total: 0,
   totalPages: 1,
 };
 
 export default function AdminContactPage() {
   const shouldReduceMotion = useReducedMotion();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [cachedMessages, setCachedMessages] = useState<Message[] | null>(null);
+  const [remoteMessages, setRemoteMessages] = useState<Message[]>([]);
   const [selected, setSelected] = useState<Message | null>(null);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [updating, setUpdating] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState(emptyPagination);
+  const [remotePagination, setRemotePagination] = useState(emptyPagination);
   const [counts, setCounts] = useState({ NEW: 0, READ: 0, ARCHIVED: 0 });
   const [replyText, setReplyText] = useState("");
   const [replyError, setReplyError] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
   const { showToast } = useAdminToast();
+  const lastSearchRef = useRef("");
 
-  const loadMessages = useCallback(async () => {
+  const applyInitialResponse = useCallback(
+    (res: Awaited<ReturnType<typeof adminFetch<{
+      messages: Message[];
+      counts: typeof counts;
+      pagination: AdminPaginationMeta;
+    }>>>) => {
+      if (res.success && res.data) {
+        setCounts(res.data.counts);
+        if (res.data.pagination.total <= res.data.messages.length) {
+          setCachedMessages(res.data.messages);
+        } else {
+          setCachedMessages(null);
+          setRemoteMessages(res.data.messages.slice(0, PAGE_SIZE));
+          setRemotePagination({
+            ...res.data.pagination,
+            limit: PAGE_SIZE,
+            totalPages: Math.max(1, Math.ceil(res.data.pagination.total / PAGE_SIZE)),
+          });
+        }
+        setHasLoaded(true);
+      }
+      setLoading(false);
+    },
+    [],
+  );
+
+  const loadInitial = useCallback(async (signal?: AbortSignal) => {
+    const res = await adminFetch<{
+      messages: Message[];
+      counts: typeof counts;
+      pagination: AdminPaginationMeta;
+    }>("/api/admin/contact?page=1&limit=100&sort=newest", { signal });
+
+    if (!signal?.aborted) applyInitialResponse(res);
+  }, [applyInitialResponse]);
+
+  const loadRemoteMessages = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     const params = new URLSearchParams({
       page: String(page),
-      limit: String(emptyPagination.limit),
+      limit: String(PAGE_SIZE),
       sort,
     });
     if (search.trim()) params.set("search", search.trim());
@@ -99,22 +140,87 @@ export default function AdminContactPage() {
       messages: Message[];
       counts: typeof counts;
       pagination: AdminPaginationMeta;
-    }>(`/api/admin/contact?${params}`);
+    }>(`/api/admin/contact?${params}`, { signal });
 
+    if (signal?.aborted) return;
     if (res.success && res.data) {
-      setMessages(res.data.messages);
+      setRemoteMessages(res.data.messages);
       setCounts(res.data.counts);
-      setPagination(res.data.pagination);
+      setRemotePagination(res.data.pagination);
+      setHasLoaded(true);
     }
     setLoading(false);
   }, [page, search, sort, status]);
 
+  const reloadMessages = useCallback(async () => {
+    if (cachedMessages !== null) {
+      await loadInitial();
+    } else {
+      await loadRemoteMessages();
+    }
+  }, [cachedMessages, loadInitial, loadRemoteMessages]);
+
   useEffect(() => {
+    const controller = new AbortController();
+    void adminFetch<{
+      messages: Message[];
+      counts: typeof counts;
+      pagination: AdminPaginationMeta;
+    }>("/api/admin/contact?page=1&limit=100&sort=newest", { signal: controller.signal }).then(
+      (res) => {
+        if (!controller.signal.aborted) applyInitialResponse(res);
+      },
+    );
+    return () => controller.abort();
+  }, [applyInitialResponse]);
+
+  useEffect(() => {
+    if (!hasLoaded || cachedMessages !== null) return;
+    const controller = new AbortController();
+    const searchChanged = search !== lastSearchRef.current;
     const timer = setTimeout(() => {
-      void loadMessages();
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [loadMessages]);
+      lastSearchRef.current = search;
+      void loadRemoteMessages(controller.signal);
+    }, searchChanged ? 180 : 0);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cachedMessages, hasLoaded, loadRemoteMessages, search]);
+
+  const localResult = useMemo(() => {
+    if (cachedMessages === null) return null;
+    const query = search.trim().toLowerCase();
+    const filtered = cachedMessages.filter((item) => {
+      if (status && item.status !== status) return false;
+      if (!query) return true;
+      return (
+        item.fullName.toLowerCase().includes(query) ||
+        item.email.toLowerCase().includes(query) ||
+        item.subject.toLowerCase().includes(query) ||
+        item.message.toLowerCase().includes(query)
+      );
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "oldest") return a.createdAt.localeCompare(b.createdAt);
+      if (sort === "name-asc") return a.fullName.localeCompare(b.fullName);
+      if (sort === "subject-asc") return a.subject.localeCompare(b.subject);
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return {
+      messages: sorted.slice(start, start + PAGE_SIZE),
+      pagination: { page: safePage, limit: PAGE_SIZE, total, totalPages },
+    };
+  }, [cachedMessages, page, search, sort, status]);
+
+  const messages = localResult ? localResult.messages : remoteMessages;
+  const pagination = localResult ? localResult.pagination : remotePagination;
 
   async function updateStatus(nextStatus: MessageStatus) {
     if (!selected) return;
@@ -126,7 +232,7 @@ export default function AdminContactPage() {
     setUpdating(false);
     if (result.success && result.data) {
       setSelected(result.data);
-      await loadMessages();
+      await reloadMessages();
     }
   }
 
@@ -147,7 +253,7 @@ export default function AdminContactPage() {
       setSelected(result.data);
       setReplyText("");
       showToast(`Reply emailed to ${result.data.email}.`);
-      await loadMessages();
+      await reloadMessages();
     } else {
       setReplyError(result.message ?? "Could not send the reply.");
     }
@@ -164,7 +270,7 @@ export default function AdminContactPage() {
       });
       if (result.success && result.data) {
         setSelected(result.data);
-        await loadMessages();
+        await reloadMessages();
       }
     }
   }
@@ -228,7 +334,7 @@ export default function AdminContactPage() {
           </div>
         </div>
 
-        {loading ? (
+        {loading && !hasLoaded ? (
           <AdminLoading label="Loading contact messages..." />
         ) : messages.length === 0 ? (
           <AdminEmpty
@@ -236,7 +342,7 @@ export default function AdminContactPage() {
             description="Try changing your search or status filter."
           />
         ) : (
-          <>
+          <div className={`transition-opacity ${loading ? "opacity-60" : ""}`}>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] text-left text-sm">
                 <thead className="border-b border-slate-200 bg-slate-50/80">
@@ -302,7 +408,7 @@ export default function AdminContactPage() {
               </table>
             </div>
             <AdminPagination pagination={pagination} onPageChange={setPage} />
-          </>
+          </div>
         )}
       </AdminCard>
 

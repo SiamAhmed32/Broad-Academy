@@ -1,62 +1,20 @@
-import { createHash } from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 
 import { requireStaffApi } from "@/lib/admin/guard";
+import { hasAdminPermission } from "@/lib/admin/permissions";
 import {
-  ADMIN_PERMISSIONS,
-  hasAdminPermission,
-  type AdminPermission,
-} from "@/lib/admin/permissions";
+  ALLOWED_IMAGE_TYPES,
+  createCloudinaryUploadSignature,
+  MAX_IMAGE_BYTES,
+  uploadConfig,
+  uploadPurposeSchema,
+} from "@/lib/admin/uploads";
 import { errorResponse } from "@/lib/auth/response";
 import { isTrustedOrigin } from "@/lib/auth/security";
 
 export const runtime = "nodejs";
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_REQUEST_BYTES = MAX_IMAGE_BYTES + 512 * 1024;
-const ALLOWED_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-const uploadPurposeSchema = z.enum([
-  "course-thumbnail",
-  "instructor-avatar",
-  "instructor-cover",
-  "testimonial-avatar",
-  "exam-banner",
-  "exam-question-image",
-]);
-
-type UploadPurpose = z.infer<typeof uploadPurposeSchema>;
-
-const uploadConfig: Record<
-  UploadPurpose,
-  { folder: string; permission: AdminPermission }
-> = {
-  "course-thumbnail": {
-    folder: "broad-academy/course-thumbnails",
-    permission: ADMIN_PERMISSIONS.COURSES,
-  },
-  "instructor-avatar": {
-    folder: "broad-academy/instructor-avatars",
-    permission: ADMIN_PERMISSIONS.INSTRUCTORS,
-  },
-  "instructor-cover": {
-    folder: "broad-academy/instructor-covers",
-    permission: ADMIN_PERMISSIONS.INSTRUCTORS,
-  },
-  "testimonial-avatar": {
-    folder: "broad-academy/testimonial-avatars",
-    permission: ADMIN_PERMISSIONS.TESTIMONIALS,
-  },
-  "exam-banner": {
-    folder: "broad-academy/exam-banners",
-    permission: ADMIN_PERMISSIONS.EXAMS,
-  },
-  "exam-question-image": {
-    folder: "broad-academy/exam-question-images",
-    permission: ADMIN_PERMISSIONS.EXAMS,
-  },
-};
 
 function hasValidImageSignature(bytes: Uint8Array, mimeType: string) {
   if (mimeType === "image/jpeg") {
@@ -135,30 +93,22 @@ export async function POST(request: NextRequest) {
     return errorResponse("The selected file is not a valid image.", 422);
   }
 
-  const cloudName = process.env.CLOUDINARY_CLOUD_NAME;
-  const apiKey = process.env.CLOUDINARY_API_KEY;
-  const apiSecret = process.env.CLOUDINARY_API_SECRET;
-
-  if (!cloudName || !apiKey || !apiSecret) {
+  const signed = createCloudinaryUploadSignature(parsedPurpose.data);
+  if (!signed) {
     return errorResponse("Image storage is not configured.", 503);
   }
 
-  const timestamp = Math.floor(Date.now() / 1000);
-  const signature = createHash("sha1")
-    .update(`folder=${config.folder}&timestamp=${timestamp}${apiSecret}`)
-    .digest("hex");
-
   const cloudinaryForm = new FormData();
   cloudinaryForm.append("file", new Blob([bytes], { type: file.type }), safeFileName(file.name));
-  cloudinaryForm.append("api_key", apiKey);
-  cloudinaryForm.append("timestamp", String(timestamp));
-  cloudinaryForm.append("folder", config.folder);
-  cloudinaryForm.append("signature", signature);
+  cloudinaryForm.append("api_key", signed.apiKey);
+  cloudinaryForm.append("timestamp", String(signed.timestamp));
+  cloudinaryForm.append("folder", signed.folder);
+  cloudinaryForm.append("signature", signed.signature);
 
   let uploadResponse: Response;
   try {
     uploadResponse = await fetch(
-      `https://api.cloudinary.com/v1_1/${encodeURIComponent(cloudName)}/image/upload`,
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`,
       {
         method: "POST",
         body: cloudinaryForm,
@@ -181,7 +131,7 @@ export async function POST(request: NextRequest) {
     !uploadResponse.ok ||
     !result?.secure_url ||
     !result.public_id ||
-    !result.secure_url.startsWith(`https://res.cloudinary.com/${cloudName}/`)
+    !result.secure_url.startsWith(`https://res.cloudinary.com/${signed.cloudName}/`)
   ) {
     return errorResponse("The image could not be uploaded. Please try again.", 502);
   }

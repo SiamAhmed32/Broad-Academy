@@ -93,6 +93,9 @@ export default function AdminExamMonitoringPage() {
   >({ classLevels: [], courses: [], exams: [] });
   const [pagination, setPagination] = useState<AdminPaginationMeta>(emptyPagination);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const lastSearchRef = useRef("");
+  const hasMountedRef = useRef(false);
 
   const [search, setSearch] = useState("");
   const [classFilter, setClassFilter] = useState("");
@@ -129,6 +132,7 @@ export default function AdminExamMonitoringPage() {
         setSummary(result.data.summary);
         setFilterOptions(result.data.filterOptions);
         setPagination(result.data.pagination);
+        setHasLoaded(true);
       }
       setLoading(false);
     },
@@ -137,9 +141,13 @@ export default function AdminExamMonitoringPage() {
 
   useEffect(() => {
     if (debounceRef.current) clearTimeout(debounceRef.current);
+    const delay =
+      !hasMountedRef.current || search === lastSearchRef.current ? 0 : 180;
+    hasMountedRef.current = true;
+    lastSearchRef.current = search;
     debounceRef.current = setTimeout(
-      () => load(search, classFilter, courseFilter, examFilter, dateFilter, page),
-      300,
+      () => void load(search, classFilter, courseFilter, examFilter, dateFilter, page),
+      delay,
     );
     return () => {
       if (debounceRef.current) clearTimeout(debounceRef.current);
@@ -166,21 +174,6 @@ export default function AdminExamMonitoringPage() {
 
   return (
     <div className="space-y-6">
-      {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="text-sm">
-        <ol className="flex items-center gap-2 text-slate-400">
-          <li>
-            <Link href="/admin" className="font-medium text-accent hover:underline">
-              Dashboard
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li className="font-medium text-slate-500" aria-current="page">
-            Exam Monitoring
-          </li>
-        </ol>
-      </nav>
-
       <h1 className="text-2xl font-semibold tracking-[-0.03em] text-navy sm:text-3xl">
         Exam Monitoring
       </h1>
@@ -307,7 +300,7 @@ export default function AdminExamMonitoringPage() {
 
       {/* Results table */}
       <AdminCard className="overflow-hidden p-0">
-        {loading ? (
+        {loading && !hasLoaded ? (
           <AdminLoading />
         ) : results.length === 0 ? (
           <div className="p-5">
@@ -322,7 +315,7 @@ export default function AdminExamMonitoringPage() {
           </div>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div className={cn("overflow-x-auto transition-opacity", loading && "opacity-60")}>
               <table className="w-full min-w-[900px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50/70">

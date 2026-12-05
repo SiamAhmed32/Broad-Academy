@@ -1,3 +1,5 @@
+import { unstable_cache } from "next/cache";
+
 import { db } from "@/lib/db";
 import { aboutSectionsSchema, defaultAboutSections } from "./content";
 
@@ -14,3 +16,9 @@ export async function getAboutSections() {
     ),
   }));
 }
+
+export const getPublicAboutSections = unstable_cache(
+  getAboutSections,
+  ["public-about-sections"],
+  { revalidate: 120, tags: ["about-content"] },
+);

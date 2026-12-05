@@ -72,6 +72,7 @@ export async function PUT(request: NextRequest, context: RouteContext) {
         questions: {
           create: parsed.data.questions.map((question) => ({
             prompt: question.prompt,
+            imageUrl: question.imageUrl ?? null,
             explanation: question.explanation ?? null,
             explanationVideoUrl: question.explanationVideoUrl ?? null,
             displayOrder: question.displayOrder,

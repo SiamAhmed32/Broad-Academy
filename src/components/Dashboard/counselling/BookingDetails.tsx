@@ -34,12 +34,14 @@ export function BookingDetails({
 }) {
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [proofFileName, setProofFileName] = useState("");
+  const [paymentError, setPaymentError] = useState("");
 
   async function handlePaymentSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = event.currentTarget;
     const formData = new FormData(form);
 
+    setPaymentError("");
     setSubmittingPayment(true);
     try {
       const response = await fetch(
@@ -64,10 +66,11 @@ export function BookingDetails({
       setProofFileName("");
       await onRefresh();
     } catch (error) {
-      notify(
-        error instanceof Error ? error.message : "Payment submission failed.",
-        true,
-      );
+      const message =
+        error instanceof Error ? error.message : "Payment submission failed.";
+      // Shown inside the form too: a toast can sit behind this dialog.
+      setPaymentError(message);
+      notify(message, true);
     } finally {
       setSubmittingPayment(false);
     }
@@ -224,6 +227,7 @@ export function BookingDetails({
             paymentConfig={paymentConfig}
             submitting={submittingPayment}
             proofFileName={proofFileName}
+            error={paymentError}
             onProofChange={setProofFileName}
             onSubmit={handlePaymentSubmit}
           />
@@ -245,6 +249,7 @@ function CounsellingPaymentPanel({
   paymentConfig,
   submitting,
   proofFileName,
+  error,
   onProofChange,
   onSubmit,
 }: {
@@ -252,6 +257,7 @@ function CounsellingPaymentPanel({
   paymentConfig: { bkashNumber: string | null; paymentConfigured: boolean };
   submitting: boolean;
   proofFileName: string;
+  error: string;
   onProofChange: (name: string) => void;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }) {
@@ -343,7 +349,7 @@ function CounsellingPaymentPanel({
                   required
                   inputMode="tel"
                   placeholder="01XXXXXXXXX"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-navy/10 px-3 text-sm outline-none focus:border-btnBg"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-navy/10 bg-white px-3 text-sm text-navy placeholder:text-slate-500 outline-none focus:border-btnBg"
                 />
               </label>
               <label className="block">
@@ -355,7 +361,7 @@ function CounsellingPaymentPanel({
                   required
                   autoCapitalize="characters"
                   placeholder="BQ12ABC345"
-                  className="mt-1.5 h-10 w-full rounded-xl border border-navy/10 px-3 text-sm uppercase outline-none focus:border-btnBg"
+                  className="mt-1.5 h-10 w-full rounded-xl border border-navy/10 bg-white px-3 text-sm text-navy uppercase placeholder:text-slate-500 outline-none focus:border-btnBg"
                 />
               </label>
               <div className="sm:col-span-2">
@@ -379,6 +385,11 @@ function CounsellingPaymentPanel({
                   />
                 </label>
               </div>
+              {error ? (
+                <p role="alert" className="sm:col-span-2 rounded-xl bg-red-50 px-4 py-2.5 text-sm font-medium text-red-700">
+                  {error}
+                </p>
+              ) : null}
               <button
                 type="submit"
                 disabled={submitting}

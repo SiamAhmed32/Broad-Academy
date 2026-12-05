@@ -24,7 +24,7 @@ export async function getCounsellingGuide() {
   });
 }
 
-export async function getPublicCounsellingGuide() {
+async function loadPublicCounsellingGuide() {
   try {
     return await getCounsellingGuide();
   } catch (error) {
@@ -43,6 +43,12 @@ export async function getPublicCounsellingGuide() {
     throw error;
   }
 }
+
+export const getPublicCounsellingGuide = unstable_cache(
+  loadPublicCounsellingGuide,
+  ["public-counselling-guide"],
+  { revalidate: 120, tags: ["counselling-guide"] },
+);
 
 export const getEnrollmentGuideVideo = unstable_cache(
   async () => {

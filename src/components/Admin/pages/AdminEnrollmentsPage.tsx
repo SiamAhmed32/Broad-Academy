@@ -3,7 +3,7 @@
 import { motion, useReducedMotion } from "framer-motion";
 import { Eye, RotateCw, Search, X } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import EnrollmentRequestDetailModal, {
   type EnrollmentRequestDetail,
@@ -23,6 +23,7 @@ import {
   AdminPagination,
   type AdminPaginationMeta,
   AdminSelect,
+  useAdminToast,
 } from "@/components/Admin";
 import AccessCodeVerifier from "@/components/Admin/students/AccessCodeVerifier";
 import { adminFetch, formatAdminDate } from "@/lib/admin/client";
@@ -99,6 +100,7 @@ export default function AdminEnrollmentsPage({
   const [requestCourseId, setRequestCourseId] = useState("");
   const [requestPage, setRequestPage] = useState(1);
   const [requestsLoading, setRequestsLoading] = useState(true);
+  const [requestsLoaded, setRequestsLoaded] = useState(false);
 
   const [enrollments, setEnrollments] = useState<Enrollment[]>([]);
   const [enrollmentPagination, setEnrollmentPagination] =
@@ -108,7 +110,11 @@ export default function AdminEnrollmentsPage({
   const [enrollmentCourseId, setEnrollmentCourseId] = useState("");
   const [enrollmentPage, setEnrollmentPage] = useState(1);
   const [enrollmentsLoading, setEnrollmentsLoading] = useState(true);
+  const [enrollmentsLoaded, setEnrollmentsLoaded] = useState(false);
+  const lastRequestSearchRef = useRef("");
+  const lastEnrollmentSearchRef = useRef("");
 
+  const { showToast } = useAdminToast();
   const [selectedRequest, setSelectedRequest] =
     useState<EnrollmentRequestDetail | null>(null);
   const [selectedEnrollment, setSelectedEnrollment] = useState<Enrollment | null>(
@@ -143,6 +149,7 @@ export default function AdminEnrollmentsPage({
     if (res.success && res.data) {
       setRequests(res.data.requests);
       setRequestPagination(res.data.pagination);
+      setRequestsLoaded(true);
       onQueueTotalChange?.(res.data.pagination.total);
     }
     setRequestsLoading(false);
@@ -166,6 +173,7 @@ export default function AdminEnrollmentsPage({
     if (res.success && res.data) {
       setEnrollments(res.data.enrollments);
       setEnrollmentPagination(res.data.pagination);
+      setEnrollmentsLoaded(true);
       onEnrollmentTotalChange?.(res.data.pagination.total);
     }
     setEnrollmentsLoading(false);
@@ -173,15 +181,21 @@ export default function AdminEnrollmentsPage({
 
   useEffect(() => {
     if (section === "enrollments") return;
-    const timer = setTimeout(() => void loadRequests(), 280);
+    const delay =
+      !requestsLoaded || requestSearch === lastRequestSearchRef.current ? 0 : 180;
+    lastRequestSearchRef.current = requestSearch;
+    const timer = setTimeout(() => void loadRequests(), delay);
     return () => clearTimeout(timer);
-  }, [loadRequests, section]);
+  }, [loadRequests, requestSearch, requestsLoaded, section]);
 
   useEffect(() => {
     if (section === "queue") return;
-    const timer = setTimeout(() => void loadEnrollments(), 280);
+    const delay =
+      !enrollmentsLoaded || enrollmentSearch === lastEnrollmentSearchRef.current ? 0 : 180;
+    lastEnrollmentSearchRef.current = enrollmentSearch;
+    const timer = setTimeout(() => void loadEnrollments(), delay);
     return () => clearTimeout(timer);
-  }, [loadEnrollments, section]);
+  }, [enrollmentSearch, enrollmentsLoaded, loadEnrollments, section]);
 
   useEffect(() => {
     const handleFocus = () => {
@@ -267,7 +281,7 @@ export default function AdminEnrollmentsPage({
 
   async function reviewRequest(
     request: EnrollmentRequestDetail,
-    action: "REVIEWING" | "APPROVE" | "REJECT",
+    action: "REVIEWING" | "APPROVE" | "REJECT" | "UNAPPROVE" | "RESEND_WITHDRAWAL_EMAIL" | "RESEND_APPROVAL_EMAIL" | "RESEND_REJECTION_EMAIL",
     reviewNote: string | null,
   ) {
     setReviewing(true);
@@ -283,6 +297,10 @@ export default function AdminEnrollmentsPage({
       },
     );
     setReviewing(false);
+    if (action === "RESEND_WITHDRAWAL_EMAIL" || action === "RESEND_APPROVAL_EMAIL" || action === "RESEND_REJECTION_EMAIL") {
+      showToast(res.message || "Could not resend the enrollment email.", !res.success);
+      return;
+    }
     if (res.success && res.data) {
       const updatedRequest = res.data;
       setRequests((current) =>
@@ -295,9 +313,14 @@ export default function AdminEnrollmentsPage({
         setSelectedRequest(updatedRequest);
         await loadRequests();
       } else {
-        closeRequestModal();
+        const emailFailed = updatedRequest.decisionEmailAccepted === false;
+        if (emailFailed) setSelectedRequest(updatedRequest);
+        else closeRequestModal();
+        if (res.message) showToast(res.message, emailFailed);
         await Promise.all([loadRequests(), loadEnrollments()]);
       }
+    } else {
+      showToast(res.message || "Could not update the enrollment request.", true);
     }
   }
 
@@ -472,7 +495,7 @@ export default function AdminEnrollmentsPage({
             </div>
           </div>
 
-          {requestsLoading ? (
+          {requestsLoading && !requestsLoaded ? (
             <AdminLoading label="Loading payment requests..." />
           ) : requests.length === 0 ? (
             <AdminEmpty
@@ -481,7 +504,7 @@ export default function AdminEnrollmentsPage({
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className={cn("overflow-x-auto transition-opacity", requestsLoading && "opacity-60")}>
                 <table className="w-full min-w-[760px] text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50/80">
                     <tr>
@@ -612,7 +635,7 @@ export default function AdminEnrollmentsPage({
             </div>
           </div>
 
-          {enrollmentsLoading ? (
+          {enrollmentsLoading && !enrollmentsLoaded ? (
             <AdminLoading label="Loading enrollments..." />
           ) : enrollments.length === 0 ? (
             <AdminEmpty
@@ -621,7 +644,7 @@ export default function AdminEnrollmentsPage({
             />
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className={cn("overflow-x-auto transition-opacity", enrollmentsLoading && "opacity-60")}>
                 <table className="w-full min-w-[820px] text-left text-sm">
                   <thead className="border-b border-slate-200 bg-slate-50/80">
                     <tr>

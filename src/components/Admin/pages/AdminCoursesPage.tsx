@@ -3,10 +3,12 @@
 import { motion, useReducedMotion } from "framer-motion";
 import Image from "next/image";
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Archive,
   BookOpen,
+  ExternalLink,
   Eye,
   FileText,
   Globe,
@@ -23,48 +25,22 @@ import {
   AdminButton,
   AdminCard,
   AdminEmpty,
-  AdminField,
+  AdminHeaderActions,
   AdminInput,
-  AdminImageUpload,
   AdminLoading,
-  AdminPageHeader,
   AdminPagination,
   AdminSelect,
-  AdminTextarea,
-  useAdminToast,
   type AdminPaginationMeta,
 } from "@/components/Admin";
 import { useAdminCan } from "@/components/Admin/AdminPermissionsContext";
 import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
-import { CourseIncludesEditor } from "@/components/Admin/content/CourseIncludesEditor";
-import { CourseInstructorPicker } from "@/components/Admin/content/CourseInstructorPicker";
 import Modal from "@/components/reusables/Modal";
-import { adminFetch, formatAdminDate, slugifyInput } from "@/lib/admin/client";
-import {
-  COURSE_DESCRIPTION_MAX_LENGTH,
-  courseLevelLabels,
-} from "@/lib/courses/constants";
-import type { CourseLevel } from "@/generated/prisma/client";
+import { adminFetch, formatAdminDate } from "@/lib/admin/client";
+import { courseLevelLabels } from "@/lib/courses/constants";
 
-type CourseStatus = "DRAFT" | "PUBLISHED" | "ARCHIVED";
+import type { AdminCourseList } from "@/lib/admin/course-list";
 
-type Course = {
-  id: string;
-  title: string;
-  slug: string;
-  subject: string;
-  category: string;
-  instructorName: string;
-  durationMinutes: number;
-  thumbnailUrl: string;
-  level: CourseLevel;
-  status: CourseStatus;
-  price: number;
-  originalPrice: number | null;
-  lessonCount: number;
-  updatedAt: string;
-  createdAt: string;
-};
+type Course = AdminCourseList["courses"][number];
 
 const statusVariant = {
   DRAFT: "muted" as const,
@@ -78,29 +54,11 @@ const statusLabel = {
   ARCHIVED: "Archived",
 };
 
-const emptyForm = {
-  title: "",
-  shortDescription: "",
-  description: "",
-  detailsHeading: "কোর্স ডিটেইলস",
-  aboutHeading: "কোর্স সম্পর্কে:",
-  includesHeading: "এই কোর্সে যা থাকছে",
-  includes: [] as string[],
-  enrollmentGuideYoutubeUrl: "",
-  category: "Mathematics",
-  level: "CLASS_6" as CourseLevel,
-  subject: "",
-  instructorName: "",
-  thumbnailUrl: "",
-  price: 0,
-  originalPrice: null as number | null,
-  durationMinutes: 60,
-  status: "DRAFT" as const,
-};
+const PAGE_SIZE = 10;
 
 const emptyPagination: AdminPaginationMeta = {
   page: 1,
-  limit: 10,
+  limit: PAGE_SIZE,
   total: 0,
   totalPages: 1,
 };
@@ -111,24 +69,40 @@ type ConfirmAction =
   | { type: "delete"; course: Course }
   | null;
 
-export default function AdminCoursesPage() {
+export default function AdminCoursesPage({ initialData }: { initialData: AdminCourseList | null }) {
+  const router = useRouter();
   const shouldReduceMotion = useReducedMotion();
-  const [courses, setCourses] = useState<Course[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [saving, setSaving] = useState(false);
-  const [imageUploading, setImageUploading] = useState(false);
-  const [form, setForm] = useState(emptyForm);
-  const [formError, setFormError] = useState("");
-  const { showToast } = useAdminToast();
+  const initialAllLoaded = Boolean(
+    initialData && initialData.pagination.total <= initialData.courses.length,
+  );
+  const [cachedCourses, setCachedCourses] = useState<Course[] | null>(
+    initialAllLoaded && initialData ? initialData.courses : null,
+  );
+  const [remoteCourses, setRemoteCourses] = useState<Course[]>(
+    initialData ? initialData.courses.slice(0, PAGE_SIZE) : [],
+  );
+  const [loading, setLoading] = useState(false);
+  const [hasLoaded, setHasLoaded] = useState(Boolean(initialData));
+  const [listError, setListError] = useState(initialData ? "" : "Could not load courses. Please try again.");
+  const currentRequest = useRef<AbortController | null>(null);
+  const hasChangedFilters = useRef(false);
+  const lastSearch = useRef("");
   const canManage = useAdminCan(ADMIN_PERMISSIONS.COURSES);
 
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("");
   const [sort, setSort] = useState("newest");
   const [page, setPage] = useState(1);
-  const [pagination, setPagination] = useState(emptyPagination);
-  const [counts, setCounts] = useState({ DRAFT: 0, PUBLISHED: 0, ARCHIVED: 0 });
+  const [remotePagination, setRemotePagination] = useState<AdminPaginationMeta>(
+    initialData
+      ? {
+          ...initialData.pagination,
+          limit: PAGE_SIZE,
+          totalPages: Math.max(1, Math.ceil(initialData.pagination.total / PAGE_SIZE)),
+        }
+      : emptyPagination,
+  );
+  const [counts, setCounts] = useState(initialData?.counts ?? { DRAFT: 0, PUBLISHED: 0, ARCHIVED: 0 });
 
   // View modal
   const [previewCourse, setPreviewCourse] = useState<Course | null>(null);
@@ -137,70 +111,105 @@ export default function AdminCoursesPage() {
   const [confirmAction, setConfirmAction] = useState<ConfirmAction>(null);
   const [actionLoading, setActionLoading] = useState(false);
 
-  const loadCourses = useCallback(async () => {
+  const reloadAllOrPage = useCallback(async () => {
+    currentRequest.current?.abort();
+    const controller = new AbortController();
+    currentRequest.current = controller;
     setLoading(true);
+    setListError("");
+
     const params = new URLSearchParams({
-      page: String(page),
-      limit: String(emptyPagination.limit),
-      sort,
+      page: cachedCourses !== null ? "1" : String(page),
+      limit: cachedCourses !== null ? "50" : String(PAGE_SIZE),
+      sort: cachedCourses !== null ? "newest" : sort,
     });
-    if (search.trim()) params.set("search", search.trim());
-    if (status) params.set("status", status);
+    if (cachedCourses === null) {
+      if (search.trim()) params.set("search", search.trim());
+      if (status) params.set("status", status);
+    }
 
     const res = await adminFetch<{
       courses: Course[];
       counts: typeof counts;
       pagination: AdminPaginationMeta;
-    }>(`/api/admin/courses?${params}`);
+    }>(`/api/admin/courses?${params}`, { signal: controller.signal });
+
+    if (controller.signal.aborted) return;
 
     if (res.success && res.data) {
-      setCourses(res.data.courses);
       setCounts(res.data.counts || { DRAFT: 0, PUBLISHED: 0, ARCHIVED: 0 });
-      setPagination(res.data.pagination || emptyPagination);
+      setHasLoaded(true);
+      if (
+        cachedCourses !== null &&
+        res.data.pagination.total <= res.data.courses.length
+      ) {
+        setCachedCourses(res.data.courses);
+      } else {
+        setCachedCourses(null);
+        setRemoteCourses(res.data.courses);
+        setRemotePagination(res.data.pagination || emptyPagination);
+      }
+    } else {
+      setListError(res.message || "Could not load courses. Please try again.");
     }
     setLoading(false);
-  }, [page, search, sort, status]);
+  }, [cachedCourses, page, search, sort, status]);
 
   useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadCourses();
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [loadCourses]);
+    if (cachedCourses !== null) return;
+    if (!hasChangedFilters.current && page === 1 && !search && !status && sort === "newest") {
+      return;
+    }
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    if (!form.instructorName.trim()) {
-      setFormError("Select at least one teacher.");
-      return;
-    }
-    if (!form.thumbnailUrl) {
-      setFormError("Upload a course thumbnail before saving.");
-      return;
-    }
-    setSaving(true);
-    setFormError("");
-    const titleSlug = slugifyInput(form.title);
-    const res = await adminFetch<Course>("/api/admin/courses", {
-      method: "POST",
-      body: JSON.stringify({
-        ...form,
-        description: form.description.trim() || null,
-        includes: form.includes.map((line) => line.trim()).filter(Boolean),
-        ...(titleSlug.length >= 2 ? { slug: titleSlug } : {}),
-        lessonCount: 0,
-        featured: false,
-      }),
+    hasChangedFilters.current = true;
+    const searchChanged = search !== lastSearch.current;
+    const timer = setTimeout(() => {
+      lastSearch.current = search;
+      void reloadAllOrPage();
+    }, searchChanged ? 180 : 0);
+
+    return () => {
+      clearTimeout(timer);
+      currentRequest.current?.abort();
+    };
+  }, [cachedCourses, reloadAllOrPage, page, search, sort, status]);
+
+  useEffect(() => () => currentRequest.current?.abort(), []);
+
+  const localResult = useMemo(() => {
+    if (cachedCourses === null) return null;
+    const query = search.trim().toLowerCase();
+    const filtered = cachedCourses.filter((course) => {
+      if (status && course.status !== status) return false;
+      if (!query) return true;
+      return (
+        course.title.toLowerCase().includes(query) ||
+        course.subject.toLowerCase().includes(query) ||
+        course.category.toLowerCase().includes(query)
+      );
     });
-    setSaving(false);
-    if (res.success) {
-      setShowForm(false);
-      setForm(emptyForm);
-      void loadCourses();
-    } else {
-      showToast(res.message ?? "Could not create course.", true);
-    }
-  }
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "oldest") return a.createdAt.localeCompare(b.createdAt);
+      if (sort === "title-asc") return a.title.localeCompare(b.title);
+      if (sort === "price-desc") return b.price - a.price;
+      if (sort === "price-asc") return a.price - b.price;
+      return b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+
+    return {
+      courses: sorted.slice(start, start + PAGE_SIZE),
+      pagination: { page: safePage, limit: PAGE_SIZE, total, totalPages },
+    };
+  }, [cachedCourses, page, search, sort, status]);
+
+  const courses = localResult ? localResult.courses : remoteCourses;
+  const pagination = localResult ? localResult.pagination : remotePagination;
 
   async function executeAction() {
     if (!confirmAction) return;
@@ -217,7 +226,7 @@ export default function AdminCoursesPage() {
       if (res.success) {
         setConfirmAction(null);
         setPreviewCourse(null);
-        void loadCourses();
+        void reloadAllOrPage();
       }
     } else {
       const nextStatus =
@@ -233,7 +242,7 @@ export default function AdminCoursesPage() {
       setActionLoading(false);
       if (res.success) {
         setConfirmAction(null);
-        void loadCourses();
+        void reloadAllOrPage();
       }
     }
   }
@@ -272,21 +281,20 @@ export default function AdminCoursesPage() {
 
   return (
     <div>
-      <AdminPageHeader
-        title="Courses"
-        description="Create and manage courses. Published courses appear on the website."
-        actions={
-          canManage ? (
-            <AdminButton onClick={() => setShowForm((v) => !v)}>
-              <Plus className="h-4 w-4" />
-              Add new course
-            </AdminButton>
-          ) : null
-        }
-      />
+      {canManage ? (
+        <AdminHeaderActions>
+          <Link
+            href="/admin/courses/new"
+            className="inline-flex h-9 items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-accent px-3 text-sm font-semibold text-white shadow-sm transition hover:bg-accent/90 sm:h-10 sm:px-4"
+          >
+            <Plus className="h-4 w-4" />
+            Add new course
+          </Link>
+        </AdminHeaderActions>
+      ) : null}
 
       {/* Stat cards */}
-      <div className="mb-5 grid gap-3 sm:grid-cols-3">
+      <div className="mb-4 grid gap-3 sm:grid-cols-3">
         <StatCard
           label="Published"
           value={counts.PUBLISHED}
@@ -307,23 +315,24 @@ export default function AdminCoursesPage() {
         />
       </div>
 
-      {/* Filters */}
-      <AdminCard className="overflow-hidden p-0 mb-6">
-        <div className="border-b border-slate-200 p-4 sm:p-5">
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_180px_200px]">
-            <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
-              <AdminInput
-                className="pl-10"
-                value={search}
-                onChange={(e) => {
-                  setSearch(e.target.value);
-                  setPage(1);
-                }}
-                placeholder="Search by title, subject, or category..."
-              />
-            </div>
+      {/* Slim search & filters bar */}
+      <AdminCard className="mb-3 rounded-xl p-2 sm:px-2.5 sm:py-2">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+          <div className="relative min-w-0 flex-1">
+            <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+            <AdminInput
+              className="h-9 rounded-lg border-slate-200 bg-slate-50/40 pl-9 text-sm focus:bg-white"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder="Search by title, subject, or category..."
+            />
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             <AdminSelect
+              className="h-9 w-auto min-w-[140px] rounded-lg border-slate-200 bg-white px-2.5 text-xs font-medium sm:text-sm"
               value={status}
               onChange={(e) => {
                 setStatus(e.target.value);
@@ -337,6 +346,7 @@ export default function AdminCoursesPage() {
               <option value="ARCHIVED">Archived ({counts.ARCHIVED})</option>
             </AdminSelect>
             <AdminSelect
+              className="h-9 w-auto min-w-[135px] rounded-lg border-slate-200 bg-white px-2.5 text-xs font-medium sm:text-sm"
               value={sort}
               onChange={(e) => {
                 setSort(e.target.value);
@@ -354,244 +364,14 @@ export default function AdminCoursesPage() {
         </div>
       </AdminCard>
 
-      {/* Create form */}
-      {showForm ? (
-        <motion.div
-          initial={shouldReduceMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-        >
-          <AdminCard className="mb-6">
-            <h2 className="text-lg font-semibold text-navy">New course</h2>
-            <p className="mb-6 mt-1 text-sm text-slate-500">
-              Write the course page before uploading lessons. Save as a draft
-              until it is ready to publish.
-            </p>
-            <form onSubmit={handleCreate} className="grid gap-4 sm:grid-cols-2">
-              <div className="sm:col-span-2 border-b border-slate-100 pb-3">
-                <h3 className="font-semibold text-navy">1. Course basics</h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Help students find and recognise this course.
-                </p>
-              </div>
-              <AdminField
-                label="Course title"
-                hint="The name students will see"
-              >
-                <AdminInput
-                  required
-                  value={form.title}
-                  onChange={(e) => setForm({ ...form, title: e.target.value })}
-                />
-              </AdminField>
-              <AdminField label="Subject">
-                <AdminInput
-                  required
-                  value={form.subject}
-                  onChange={(e) =>
-                    setForm({ ...form, subject: e.target.value })
-                  }
-                />
-              </AdminField>
-              <AdminField label="Category">
-                <AdminInput
-                  required
-                  value={form.category}
-                  onChange={(e) =>
-                    setForm({ ...form, category: e.target.value })
-                  }
-                />
-              </AdminField>
-              <AdminField label="Class level">
-                <AdminSelect
-                  value={form.level}
-                  onChange={(e) =>
-                    setForm({ ...form, level: e.target.value as CourseLevel })
-                  }
-                >
-                  {Object.entries(courseLevelLabels).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </AdminSelect>
-              </AdminField>
-              <CourseInstructorPicker
-                value={form.instructorName}
-                onChange={(instructorName) => {
-                  setForm({ ...form, instructorName });
-                  setFormError("");
-                }}
-                error={formError === "Select at least one teacher." ? formError : undefined}
-              />
-              <div className="sm:col-span-2">
-                <AdminImageUpload
-                  label="Course thumbnail"
-                  value={form.thumbnailUrl}
-                  onChange={(thumbnailUrl) =>
-                    setForm({ ...form, thumbnailUrl })
-                  }
-                  onUploadingChange={setImageUploading}
-                  purpose="course-thumbnail"
-                  aspect="video"
-                  required
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <div className="mb-4 mt-4 border-b border-slate-100 pb-3">
-                  <h3 className="font-semibold text-navy">
-                    2. Course page content
-                  </h3>
-                  <p className="mt-1 text-sm text-slate-500">
-                    Your own copy for this course, including combo courses.
-                    Class and exam totals are not required.
-                  </p>
-                </div>
-                <AdminField
-                  label="Short description"
-                  hint="Shown below the course title. 10–300 characters."
-                >
-                  <AdminTextarea
-                    required
-                    minLength={10}
-                    maxLength={300}
-                    value={form.shortDescription}
-                    onChange={(e) =>
-                      setForm({ ...form, shortDescription: e.target.value })
-                    }
-                  />
-                </AdminField>
-              </div>
-              <div className="sm:col-span-2">
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <AdminField label="Details section heading" hint="Shown above the full description.">
-                    <AdminInput value={form.detailsHeading} onChange={(e) => setForm({ ...form, detailsHeading: e.target.value })} />
-                  </AdminField>
-                  <AdminField label="About heading" hint="Shown inside the description card.">
-                    <AdminInput value={form.aboutHeading} onChange={(e) => setForm({ ...form, aboutHeading: e.target.value })} />
-                  </AdminField>
-                </div>
-              </div>
-              <div className="sm:col-span-2">
-                <AdminField
-                  label="Full course description"
-                  hint="Shown in course details. Line breaks are preserved; you can update this after creating the course."
-                >
-                  <AdminTextarea
-                    rows={8}
-                    maxLength={COURSE_DESCRIPTION_MAX_LENGTH}
-                    value={form.description}
-                    placeholder="Explain who the course is for, what students will learn, the schedule and any important instructions."
-                    onChange={(e) =>
-                      setForm({ ...form, description: e.target.value })
-                    }
-                  />
-                </AdminField>
-              </div>
-              <div className="sm:col-span-2">
-                <AdminField label="Includes heading" hint="Shown above the feature list on this course’s purchase card.">
-                  <AdminInput value={form.includesHeading} onChange={(e) => setForm({ ...form, includesHeading: e.target.value })} />
-                </AdminField>
-              </div>
-              <div className="sm:col-span-2">
-                <CourseIncludesEditor
-                  value={form.includes}
-                  onChange={(includes) => setForm({ ...form, includes })}
-                />
-              </div>
-              <div className="sm:col-span-2">
-                <AdminField
-                  label="Enrollment guide YouTube link (optional)"
-                  hint="Paste the video explaining how to buy this course. It appears in the purchase card on this course page."
-                >
-                  <AdminInput
-                    type="url"
-                    inputMode="url"
-                    value={form.enrollmentGuideYoutubeUrl}
-                    placeholder="https://www.youtube.com/watch?v=..."
-                    onChange={(e) => setForm({ ...form, enrollmentGuideYoutubeUrl: e.target.value })}
-                  />
-                </AdminField>
-              </div>
-              <div className="sm:col-span-2 mt-4 border-b border-slate-100 pb-3">
-                <h3 className="font-semibold text-navy">
-                  3. Pricing & publishing
-                </h3>
-                <p className="mt-1 text-sm text-slate-500">
-                  Published courses are visible to students. Use Draft while
-                  preparing the page.
-                </p>
-              </div>
-              <AdminField label="Price (BDT)" hint="Set to 0 for a free course; a price above 0 makes it paid.">
-                <AdminInput
-                  type="number"
-                  min={0}
-                  required
-                  value={form.price}
-                  onChange={(e) =>
-                    setForm({ ...form, price: Number(e.target.value) })
-                  }
-                />
-              </AdminField>
-              <AdminField
-                label="Original price (optional)"
-                hint="A higher original price displays the discount."
-              >
-                <AdminInput
-                  type="number"
-                  min={0}
-                  value={form.originalPrice ?? ""}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      originalPrice:
-                        e.target.value === "" ? null : Number(e.target.value),
-                    })
-                  }
-                />
-              </AdminField>
-              <AdminField label="Status">
-                <AdminSelect
-                  value={form.status}
-                  onChange={(e) =>
-                    setForm({
-                      ...form,
-                      status: e.target.value as typeof form.status,
-                    })
-                  }
-                >
-                  <option value="DRAFT">Draft</option>
-                  <option value="PUBLISHED">Published</option>
-                </AdminSelect>
-              </AdminField>
-              {formError ? (
-                <p className="text-sm text-red-600 sm:col-span-2">
-                  {formError}
-                </p>
-              ) : null}
-              <div className="flex gap-2 sm:col-span-2">
-                <AdminButton
-                  type="submit"
-                  isLoading={saving}
-                  disabled={imageUploading || !form.thumbnailUrl}
-                >
-                  Save course
-                </AdminButton>
-                <AdminButton
-                  type="button"
-                  variant="ghost"
-                  onClick={() => setShowForm(false)}
-                >
-                  Cancel
-                </AdminButton>
-              </div>
-            </form>
-          </AdminCard>
-        </motion.div>
-      ) : null}
-
       {/* Table */}
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading label="Loading courses..." />
+      ) : listError ? (
+        <AdminCard>
+          <p role="alert" className="mb-3 text-sm text-red-700">{listError}</p>
+          <AdminButton variant="secondary" onClick={() => void reloadAllOrPage()}>Try again</AdminButton>
+        </AdminCard>
       ) : courses.length === 0 ? (
         <AdminEmpty
           title="No courses found"
@@ -600,11 +380,11 @@ export default function AdminCoursesPage() {
               ? "Try changing your search or filter."
               : "Create your first course to get started."
           }
-          actionLabel="Add new course"
-          onAction={() => setShowForm(true)}
+          actionLabel={canManage ? "Add new course" : undefined}
+          onAction={canManage ? () => router.push("/admin/courses/new") : undefined}
         />
       ) : (
-        <AdminCard className="overflow-hidden p-0">
+        <AdminCard className={`overflow-hidden rounded-xl p-0 transition-opacity ${loading ? "opacity-60" : ""}`}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80">
@@ -639,7 +419,7 @@ export default function AdminCoursesPage() {
                               alt=""
                               fill
                               sizes="44px"
-                              className="object-cover"
+                              className="object-cover object-top"
                             />
                           ) : (
                             <BookOpen aria-hidden="true" className="h-5 w-5" />
@@ -742,65 +522,93 @@ export default function AdminCoursesPage() {
         size="lg"
       >
         {previewCourse ? (
-          <div className="p-6 sm:p-7">
+          <div className="p-5 sm:p-7">
             {/* Header */}
-            <div className="flex flex-wrap items-center gap-2 mb-5 pr-8">
-              <AdminBadge variant={statusVariant[previewCourse.status]}>
-                {statusLabel[previewCourse.status]}
-              </AdminBadge>
-              <span className="text-xs text-slate-400">
-                Created {formatAdminDate(previewCourse.createdAt)}
-              </span>
+            <div className="border-b border-slate-100 pb-4 pr-10">
+              <div className="flex flex-wrap items-center gap-2">
+                <AdminBadge variant={statusVariant[previewCourse.status]}>
+                  {statusLabel[previewCourse.status]}
+                </AdminBadge>
+                <span className="text-xs text-slate-400">
+                  Created {formatAdminDate(previewCourse.createdAt)}
+                </span>
+              </div>
+              <h2 className="mt-2.5 text-xl font-bold tracking-tight text-navy sm:text-2xl">
+                {previewCourse.title}
+              </h2>
+              <p className="mt-0.5 font-mono text-xs text-slate-400">
+                /{previewCourse.slug}
+              </p>
             </div>
 
-            {/* Thumbnail + Info */}
-            <div className="flex flex-col sm:flex-row gap-5">
-              <div className="w-full sm:w-2/5 shrink-0">
-                {previewCourse.thumbnailUrl ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={previewCourse.thumbnailUrl}
-                    alt="Thumbnail"
-                    className="w-full rounded-xl aspect-video object-cover shadow"
-                  />
-                ) : (
-                  <div className="w-full aspect-video bg-slate-100 rounded-xl flex items-center justify-center text-slate-400 text-sm">
-                    No Thumbnail
-                  </div>
-                )}
-              </div>
-              <div className="flex-1 min-w-0">
-                <h2 className="text-xl font-bold text-navy leading-tight">
-                  {previewCourse.title}
-                </h2>
-                <p className="text-xs text-slate-400 mt-0.5 mb-4 font-mono">
-                  {previewCourse.slug}
-                </p>
-                <div className="grid grid-cols-2 gap-3">
-                  <InfoTile
-                    label="Price"
-                    value={previewCourse.price === 0 ? "Free" : `Paid · ৳${previewCourse.price.toLocaleString()}`}
-                  />
-                  <InfoTile
-                    label="Level"
-                    value={courseLevelLabels[previewCourse.level]}
-                  />
-                  <InfoTile label="Subject" value={previewCourse.subject} />
-                  <InfoTile label="Category" value={previewCourse.category} />
-                  <InfoTile
-                    label="Instructor"
-                    value={previewCourse.instructorName}
-                  />
-                  <InfoTile
-                    label="Lessons / Duration"
-                    value={`${previewCourse.lessonCount} lessons · ${previewCourse.durationMinutes} min`}
-                  />
+            {/* Thumbnail + Metadata */}
+            <div className="mt-5 grid gap-5 sm:grid-cols-[240px_minmax(0,1fr)] items-start">
+              <div className="space-y-3">
+                <div className="flex items-center justify-center overflow-hidden rounded-2xl border border-slate-200/80 bg-slate-50 p-2">
+                  {previewCourse.thumbnailUrl ? (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      src={previewCourse.thumbnailUrl}
+                      alt={previewCourse.title}
+                      className="max-h-56 w-full rounded-xl object-contain"
+                    />
+                  ) : (
+                    <div className="flex aspect-video w-full flex-col items-center justify-center gap-1.5 rounded-xl text-slate-400">
+                      <BookOpen className="h-6 w-6" />
+                      <span className="text-xs font-medium">No Thumbnail</span>
+                    </div>
+                  )}
                 </div>
+
+                <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-3">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                    Pricing
+                  </p>
+                  <div className="mt-1 flex items-baseline gap-2">
+                    <span className="text-lg font-bold text-navy">
+                      {previewCourse.price === 0
+                        ? "Free"
+                        : `৳${previewCourse.price.toLocaleString()}`}
+                    </span>
+                    {previewCourse.originalPrice &&
+                    previewCourse.originalPrice > previewCourse.price ? (
+                      <span className="text-xs text-slate-400 line-through">
+                        ৳{previewCourse.originalPrice.toLocaleString()}
+                      </span>
+                    ) : null}
+                    <span className="ml-auto rounded-full bg-white px-2 py-0.5 text-[11px] font-medium text-slate-500 ring-1 ring-slate-200/80">
+                      {previewCourse.price === 0 ? "Open" : "Paid"}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <InfoTile
+                  label="Instructor"
+                  value={previewCourse.instructorName || "—"}
+                />
+                <InfoTile
+                  label="Level"
+                  value={courseLevelLabels[previewCourse.level]}
+                />
+                <InfoTile label="Subject" value={previewCourse.subject} />
+                <InfoTile label="Category" value={previewCourse.category} />
+                <InfoTile
+                  label="Content"
+                  value={`${previewCourse.lessonCount} ${
+                    previewCourse.lessonCount === 1 ? "lesson" : "lessons"
+                  } · ${previewCourse.durationMinutes} min`}
+                />
+                <InfoTile
+                  label="Last Updated"
+                  value={formatAdminDate(previewCourse.updatedAt)}
+                />
               </div>
             </div>
 
             {/* Action footer */}
-            <div className="mt-6 flex flex-wrap justify-between gap-3 border-t border-slate-100 pt-5">
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-slate-100 pt-4">
               {/* Left side: archive / unarchive / delete */}
               <div className="flex flex-wrap gap-2">
                 {!canManage ? null : previewCourse.status !== "ARCHIVED" ? (
@@ -813,7 +621,7 @@ export default function AdminCoursesPage() {
                         course: previewCourse,
                       });
                     }}
-                    className="inline-flex items-center gap-2 h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-amber-600 transition hover:bg-amber-50 hover:border-amber-300"
+                    className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-amber-600 transition hover:border-amber-300 hover:bg-amber-50"
                   >
                     <Archive className="h-4 w-4" />
                     Archive
@@ -829,7 +637,7 @@ export default function AdminCoursesPage() {
                           course: previewCourse,
                         });
                       }}
-                      className="inline-flex items-center gap-2 h-10 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-sky-600 transition hover:bg-sky-50 hover:border-sky-300"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-sky-600 transition hover:border-sky-300 hover:bg-sky-50"
                     >
                       <RotateCcw className="h-4 w-4" />
                       Restore
@@ -843,7 +651,7 @@ export default function AdminCoursesPage() {
                           course: previewCourse,
                         });
                       }}
-                      className="inline-flex items-center gap-2 h-10 rounded-xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600 transition hover:bg-red-50"
+                      className="inline-flex h-10 items-center gap-2 rounded-xl border border-red-200 bg-white px-4 text-sm font-medium text-red-600 transition hover:bg-red-50"
                     >
                       <Trash2 className="h-4 w-4" />
                       Delete permanently
@@ -851,14 +659,26 @@ export default function AdminCoursesPage() {
                   </>
                 )}
               </div>
-              {/* Right: Edit */}
-              <Link
-                href={`/admin/courses/${previewCourse.id}`}
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-navy px-5 text-sm font-semibold text-white transition hover:bg-navy/90"
-              >
-                <Pencil className="h-4 w-4" />
-                Edit Course
-              </Link>
+              {/* Right: Public link (if published) + Edit */}
+              <div className="flex flex-wrap items-center gap-2">
+                {previewCourse.status === "PUBLISHED" ? (
+                  <Link
+                    href={`/courses/${previewCourse.slug}`}
+                    target="_blank"
+                    className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-sm font-medium text-navy transition hover:bg-slate-50"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                    View live
+                  </Link>
+                ) : null}
+                <Link
+                  href={`/admin/courses/${previewCourse.id}`}
+                  className="inline-flex h-10 items-center justify-center gap-2 rounded-xl bg-navy px-5 text-sm font-semibold text-white transition hover:bg-navy/90"
+                >
+                  <Pencil className="h-4 w-4" />
+                  Edit Course
+                </Link>
+              </div>
             </div>
           </div>
         ) : null}
@@ -969,12 +789,12 @@ function StatCard({
 
 function InfoTile({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-xl bg-slate-50 p-3">
-      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+    <div className="rounded-xl border border-slate-200/70 bg-slate-50/70 p-3">
+      <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
         {label}
       </p>
       <p
-        className="mt-0.5 text-sm font-medium text-navy truncate"
+        className="mt-1 truncate text-sm font-semibold text-navy"
         title={value}
       >
         {value}

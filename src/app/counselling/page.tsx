@@ -6,8 +6,6 @@ import CounsellingGuide from "@/components/ConsultationSection/CounsellingGuide"
 import { getPublicCounsellingGuide } from "@/lib/site/config";
 import { extractYouTubeVideoId } from "@/lib/video/youtube";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Study Plan / Counselling",
   description:

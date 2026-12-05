@@ -14,7 +14,8 @@ type UploadPurpose =
   | "testimonial-avatar"
   | "campaign-image"
   | "exam-banner"
-  | "exam-question-image";
+  | "exam-question-image"
+  | "quiz-question-image";
 
 type AdminImageUploadProps = {
   label: string;
@@ -29,6 +30,14 @@ type AdminImageUploadProps = {
   fieldError?: string;
 };
 
+type SignedUploadPayload = {
+  cloudName: string;
+  apiKey: string;
+  timestamp: number;
+  folder: string;
+  signature: string;
+};
+
 const aspectClasses = {
   video: "aspect-video w-full max-w-[520px]",
   square: "aspect-square w-full max-w-[240px]",
@@ -36,7 +45,107 @@ const aspectClasses = {
 };
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const SKIP_COMPRESS_BYTES = 180 * 1024;
 const ACCEPTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function maxDimensionForPurpose(purpose: UploadPurpose) {
+  return purpose === "instructor-avatar" || purpose === "testimonial-avatar" ? 800 : 1600;
+}
+
+async function optimizeImageForUpload(file: File, purpose: UploadPurpose): Promise<File> {
+  if (typeof window === "undefined") return file;
+  const maxDim = maxDimensionForPurpose(purpose);
+
+  let bitmap: ImageBitmap | null = null;
+  try {
+    bitmap = await createImageBitmap(file);
+  } catch {
+    return file;
+  }
+
+  try {
+    const { width, height } = bitmap;
+    const needsResize = width > maxDim || height > maxDim;
+    if (!needsResize && file.size <= SKIP_COMPRESS_BYTES) {
+      return file;
+    }
+
+    const scale = needsResize ? Math.min(maxDim / width, maxDim / height) : 1;
+    const targetWidth = Math.max(1, Math.round(width * scale));
+    const targetHeight = Math.max(1, Math.round(height * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = targetWidth;
+    canvas.height = targetHeight;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return file;
+
+    ctx.drawImage(bitmap, 0, 0, targetWidth, targetHeight);
+
+    const blob = await new Promise<Blob | null>((resolve) =>
+      canvas.toBlob(resolve, "image/webp", 0.86),
+    );
+    if (!blob) return file;
+    if (!needsResize && blob.size >= file.size) return file;
+
+    const baseName = file.name.replace(/\.[^.]+$/, "") || "image";
+    return new File([blob], `${baseName}.webp`, { type: "image/webp" });
+  } finally {
+    bitmap.close();
+  }
+}
+
+function uploadDirectToCloudinary(
+  file: File,
+  signed: SignedUploadPayload,
+  onProgress: (percent: number) => void,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const form = new FormData();
+    form.append("file", file);
+    form.append("api_key", signed.apiKey);
+    form.append("timestamp", String(signed.timestamp));
+    form.append("folder", signed.folder);
+    form.append("signature", signed.signature);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(
+      "POST",
+      `https://api.cloudinary.com/v1_1/${encodeURIComponent(signed.cloudName)}/image/upload`,
+    );
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText) as {
+          secure_url?: string;
+          error?: { message?: string };
+        };
+        if (
+          xhr.status >= 200 &&
+          xhr.status < 300 &&
+          parsed.secure_url &&
+          parsed.secure_url.startsWith(`https://res.cloudinary.com/${signed.cloudName}/`)
+        ) {
+          onProgress(100);
+          resolve(parsed.secure_url);
+          return;
+        }
+        reject(new Error(parsed.error?.message || "Direct upload failed."));
+      } catch {
+        reject(new Error("Direct upload failed."));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Network error during direct upload."));
+    xhr.send(form);
+  });
+}
 
 export function AdminImageUpload({
   label,
@@ -54,6 +163,7 @@ export function AdminImageUpload({
   const inputRef = useRef<HTMLInputElement>(null);
   const [localPreviewUrl, setLocalPreviewUrl] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [uploadPercent, setUploadPercent] = useState<number | null>(null);
   const [error, setError] = useState("");
   const { showToast } = useAdminToast();
   const previewUrl = localPreviewUrl || value;
@@ -80,13 +190,42 @@ export function AdminImageUpload({
     const objectUrl = URL.createObjectURL(file);
     setLocalPreviewUrl(objectUrl);
     setUploading(true);
+    setUploadPercent(0);
     onUploadingChange?.(true);
 
-    const body = new FormData();
-    body.append("file", file);
-    body.append("purpose", purpose);
-
     try {
+      const optimizedFile = await optimizeImageForUpload(file, purpose);
+
+      // Fast path: compress client-side & upload straight to Cloudinary with a short-lived signature.
+      const sigRes = await fetch(
+        `/api/admin/uploads/signature?purpose=${encodeURIComponent(purpose)}`,
+        { credentials: "same-origin", cache: "no-store" },
+      ).catch(() => null);
+
+      const sigPayload = (await sigRes?.json().catch(() => null)) as {
+        success?: boolean;
+        data?: SignedUploadPayload;
+      } | null;
+
+      if (sigRes?.ok && sigPayload?.success && sigPayload.data) {
+        try {
+          const directUrl = await uploadDirectToCloudinary(
+            optimizedFile,
+            sigPayload.data,
+            setUploadPercent,
+          );
+          onChange(directUrl);
+          setLocalPreviewUrl("");
+          return;
+        } catch {
+          // Fall back to server proxy upload below if direct Cloudinary upload fails.
+        }
+      }
+
+      const body = new FormData();
+      body.append("file", optimizedFile);
+      body.append("purpose", purpose);
+
       const response = await fetch("/api/admin/uploads", {
         method: "POST",
         body,
@@ -115,6 +254,7 @@ export function AdminImageUpload({
     } finally {
       URL.revokeObjectURL(objectUrl);
       setUploading(false);
+      setUploadPercent(null);
       onUploadingChange?.(false);
       if (inputRef.current) inputRef.current.value = "";
     }
@@ -155,7 +295,9 @@ export function AdminImageUpload({
               alt={`${label} preview`}
               className={cn(
                 "h-full w-full",
-                purpose === "exam-question-image" ? "object-contain" : "object-cover",
+                purpose === "exam-question-image" || purpose === "quiz-question-image"
+                  ? "object-contain"
+                  : "object-cover",
               )}
             />
             <div className="absolute inset-0 flex items-center justify-center gap-2 bg-navy/0 opacity-0 transition group-hover:bg-navy/55 group-hover:opacity-100 group-focus-within:bg-navy/55 group-focus-within:opacity-100">
@@ -201,7 +343,11 @@ export function AdminImageUpload({
         {uploading ? (
           <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-white/90 text-navy backdrop-blur-sm">
             <Loader2 className="h-7 w-7 animate-spin text-accent" />
-            <span className="text-sm font-semibold">Uploading securely...</span>
+            <span className="text-sm font-semibold">
+              {uploadPercent && uploadPercent > 0
+                ? `Uploading ${uploadPercent}%...`
+                : "Optimizing & uploading..."}
+            </span>
           </div>
         ) : null}
       </div>

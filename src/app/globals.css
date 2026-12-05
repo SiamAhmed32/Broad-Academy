@@ -568,31 +568,83 @@ body {
   }
 }
 
-/* Admin sidebar: slim overlay scrollbar that only shows while hovering the
-   menu, instead of the chunky native bar with arrow buttons. */
-.admin-sidebar-scroll {
+/* Shared scrollbar style for pages and nested scroll areas. */
+:where(html, *) {
   scrollbar-width: thin;
-  scrollbar-color: transparent transparent;
+  scrollbar-color: rgb(71 85 105 / 42%) transparent;
 }
-.admin-sidebar-scroll:hover {
-  scrollbar-color: rgba(255, 255, 255, 0.22) transparent;
+
+@supports selector(::-webkit-scrollbar) {
+  :where(html, *) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-button {
+    display: none;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: rgb(71 85 105 / 42%);
+    border-radius: 9999px;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: rgb(71 85 105 / 60%);
+  }
 }
-.admin-sidebar-scroll::-webkit-scrollbar {
-  width: 6px;
+
+/* Branded loading screen (components/Brand/BrandLoader). Fades in a moment
+   late so fast page loads never flash it. */
+@keyframes ba-fade-in {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
 }
-.admin-sidebar-scroll::-webkit-scrollbar-button {
-  display: none;
+@keyframes ba-spin {
+  to { transform: rotate(360deg); }
 }
-.admin-sidebar-scroll::-webkit-scrollbar-track {
-  background: transparent;
+@keyframes ba-breathe {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.07); }
 }
-.admin-sidebar-scroll::-webkit-scrollbar-thumb {
-  background: transparent;
-  border-radius: 9999px;
+@keyframes ba-glow {
+  0%, 100% { opacity: 0.45; transform: scale(0.92); }
+  50% { opacity: 0.9; transform: scale(1.08); }
 }
-.admin-sidebar-scroll:hover::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.22);
+@keyframes ba-bar {
+  0% { transform: translateX(-100%); }
+  100% { transform: translateX(250%); }
 }
-.admin-sidebar-scroll:hover::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.38);
+
+.ba-loader {
+  opacity: 0;
+  animation: ba-fade-in 0.4s ease-out 0.12s forwards;
+}
+
+.ba-loader-ring {
+  background: conic-gradient(from 0deg, transparent 0 45%, var(--color-btnBg) 100%);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  mask: radial-gradient(farthest-side, transparent calc(100% - 3px), #000 calc(100% - 2px));
+  animation: ba-spin 1.3s linear infinite;
+}
+
+.ba-loader-logo { animation: ba-breathe 2.2s ease-in-out infinite; }
+.ba-loader-glow { animation: ba-glow 2.2s ease-in-out infinite; }
+.ba-loader-bar { animation: ba-bar 1.5s ease-in-out infinite; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ba-loader { opacity: 1; animation: none; }
+  .ba-loader-ring { animation: ba-spin 3s linear infinite; }
+  .ba-loader-logo,
+  .ba-loader-glow,
+  .ba-loader-bar { animation: none; }
 }

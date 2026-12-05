@@ -1,3 +1,4 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
@@ -49,5 +50,6 @@ export async function PATCH(request: NextRequest) {
     update: guide,
     select: { id: true },
   });
+  revalidateTag("counselling-guide", { expire: 0 });
   return NextResponse.json({ success: true });
 }

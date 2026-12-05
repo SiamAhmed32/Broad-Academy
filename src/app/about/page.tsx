@@ -2,9 +2,7 @@ import type { Metadata } from "next";
 
 import AboutProfileCard from "@/components/About/AboutProfileCard";
 import { Layout } from "@/components/Layout";
-import { getAboutSections } from "@/lib/about/data";
-
-export const dynamic = "force-dynamic";
+import { getPublicAboutSections } from "@/lib/about/data";
 
 export const metadata: Metadata = {
   title: "About Us | Broad Academy",
@@ -18,7 +16,7 @@ export const metadata: Metadata = {
 };
 
 const AboutRoutePage = async () => {
-  const sections = await getAboutSections();
+  const sections = await getPublicAboutSections();
   return (
     <Layout>
       <main className="bg-white">

@@ -35,6 +35,8 @@ export type EnrollmentRequestDetail = {
   studentNote: string | null;
   reviewNote: string | null;
   submittedAt: string;
+  reviewedAt?: string | null;
+  decisionEmailAccepted?: boolean;
   user: { id: string; fullName: string; email: string; phone: string | null };
   course: { id: string; title: string; price: number };
   reviewedBy: { fullName: string } | null;
@@ -54,12 +56,12 @@ type EnrollmentRequestDetailModalProps = {
   onClose: () => void;
   onReview: (
     request: EnrollmentRequestDetail,
-    action: "REVIEWING" | "APPROVE" | "REJECT",
+    action: "REVIEWING" | "APPROVE" | "REJECT" | "UNAPPROVE" | "RESEND_WITHDRAWAL_EMAIL" | "RESEND_APPROVAL_EMAIL" | "RESEND_REJECTION_EMAIL",
     reviewNote: string | null,
   ) => void;
 };
 
-type PendingAction = "APPROVE" | "REJECT" | null;
+type PendingAction = "APPROVE" | "REJECT" | "UNAPPROVE" | null;
 
 export default function EnrollmentRequestDetailModal({
   request,
@@ -246,7 +248,31 @@ export default function EnrollmentRequestDetailModal({
                 </div>
               ) : null}
 
-              <div className="flex justify-end border-t border-slate-200 pt-4">
+              <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-4">
+                {request.status === "REVIEWING" && request.reviewedAt && request.reviewNote && (
+                  <AdminButton
+                    variant="secondary"
+                    isLoading={reviewing}
+                    onClick={() => onReview(request, "RESEND_WITHDRAWAL_EMAIL", null)}
+                  >
+                    Resend withdrawal email
+                  </AdminButton>
+                )}
+                {request.status === "REJECTED" && (
+                  <AdminButton variant="secondary" isLoading={reviewing} onClick={() => onReview(request, "RESEND_REJECTION_EMAIL", null)}>
+                    Resend rejection email
+                  </AdminButton>
+                )}
+                {request.status === "APPROVED" && (
+                  <AdminButton variant="secondary" isLoading={reviewing} onClick={() => onReview(request, "RESEND_APPROVAL_EMAIL", null)}>
+                    Resend approval email
+                  </AdminButton>
+                )}
+                {request.status === "APPROVED" && (
+                  <AdminButton variant="danger" isLoading={reviewing} onClick={() => setPendingAction("UNAPPROVE")}>
+                    Unapprove
+                  </AdminButton>
+                )}
                 <AdminButton variant="ghost" onClick={onClose}>
                   Close
                 </AdminButton>
@@ -270,6 +296,27 @@ export default function EnrollmentRequestDetailModal({
             onCancel={() => setPendingAction(null)}
             onConfirm={(note) => {
               onReview(request, "APPROVE", note || null);
+              setPendingAction(null);
+            }}
+          />
+
+          <AdminConfirmDialog
+            open={pendingAction === "UNAPPROVE"}
+            title="Unapprove this enrollment?"
+            description={`Remove ${request.user.fullName}'s access to ${request.course.title} and return the request to review. The student will receive an email with your reason.`}
+            confirmLabel="Unapprove & remove access"
+            cancelLabel="Go back"
+            variant="danger"
+            isLoading={reviewing}
+            note={{
+              label: "Reason for withdrawing approval",
+              placeholder: "Explain why access is being withdrawn...",
+              hint: "This message is shared with the student.",
+              required: true,
+            }}
+            onCancel={() => setPendingAction(null)}
+            onConfirm={(note) => {
+              onReview(request, "UNAPPROVE", note);
               setPendingAction(null);
             }}
           />

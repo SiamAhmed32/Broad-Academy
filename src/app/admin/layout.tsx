@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 
 import { AdminShell } from "@/components/Admin";
 import { getStaffUser } from "@/lib/admin/session";
-import { db } from "@/lib/db";
+import { getAuthenticatedSession } from "@/lib/auth/session";
 import { redirect } from "next/navigation";
 
 export const metadata: Metadata = {
@@ -15,16 +15,10 @@ export default async function AdminLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const user = await getStaffUser();
+  const [user, auth] = await Promise.all([getStaffUser(), getAuthenticatedSession()]);
   if (!user) redirect("/login?next=/admin");
 
-  const unreadCount = await db.notification.count({
-    where: {
-      userId: user.id,
-      archived: false,
-      read: false,
-    },
-  });
+  const unreadCount = auth?.unreadNotificationCount ?? 0;
 
   return (
     <AdminShell user={user} initialUnreadCount={unreadCount}>

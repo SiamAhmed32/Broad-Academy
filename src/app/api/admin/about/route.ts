@@ -1,4 +1,4 @@
-import { revalidatePath } from "next/cache";
+import { revalidatePath, revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 import { aboutSectionsSchema, founderPortrait } from "@/lib/about/content";
 import { requireStaffApi } from "@/lib/admin/guard";
@@ -28,6 +28,7 @@ export async function PUT(request: NextRequest) {
     create: { id: "about", sections },
     update: { sections },
   });
+  revalidateTag("about-content", { expire: 0 });
   revalidatePath("/about");
   revalidatePath("/admin/about");
   return NextResponse.json({ success: true });

@@ -10,6 +10,7 @@ import { errorResponse } from "@/lib/auth/response";
 import { isTrustedOrigin } from "@/lib/auth/security";
 import { db } from "@/lib/db";
 import { adminDirectEnrollmentSchema } from "@/lib/enrollments/validation";
+import { sendEnrollmentDecisionEmail } from "@/lib/enrollments/email";
 import { ensureEnrollmentAccessCode } from "@/lib/enrollments/access-code";
 import { createUserNotification } from "@/lib/notifications/service";
 import { ensureStudentId } from "@/lib/students/id";
@@ -132,6 +133,23 @@ export async function POST(request: NextRequest) {
 
   const userId = parsed.data.userId;
   const isNewStudentId = !previous?.studentId && studentId;
+  after(() =>
+    sendEnrollmentDecisionEmail({
+      studentName: enrollment.user.fullName,
+      studentEmail: enrollment.user.email,
+      courseTitle: enrollment.course.title,
+      courseSlug: enrollment.course.slug,
+      approved: true,
+      directGrant: true,
+      reviewNote: null,
+    }).catch((error: unknown) => {
+      console.error("Enrollment welcome email failed.", {
+        enrollmentId: enrollment.id,
+        code: (error as { code?: string } | null)?.code,
+      });
+    }),
+  );
+
   after(async () => {
     await ensureEnrollmentAccessCode(enrollment.id).catch(console.error);
     await createUserNotification({

@@ -18,7 +18,7 @@ export async function adminFetch<T>(
       ...options,
       credentials: "same-origin",
       cache: "no-store",
-      signal: options?.signal ?? controller.signal,
+      signal: options?.signal ? AbortSignal.any([options.signal, controller.signal]) : controller.signal,
       headers: {
         "Content-Type": "application/json",
         ...options?.headers,

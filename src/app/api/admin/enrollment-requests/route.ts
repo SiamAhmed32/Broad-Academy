@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { after, NextRequest, NextResponse } from "next/server";
 
 import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
 import { requireStaffApi } from "@/lib/admin/guard";
@@ -82,6 +82,36 @@ export async function GET(request: NextRequest) {
   );
 }
 
+async function sendDecisionEmail(request: {
+  id: string;
+  user: { fullName: string; email: string };
+  course: { title: string; slug: string };
+}, reviewNote: string | null, kind: "approved" | "withdrawn" | "rejected") {
+  const approved = kind === "approved";
+  try {
+    const receipt = await sendEnrollmentDecisionEmail({
+      studentName: request.user.fullName,
+      studentEmail: request.user.email,
+      courseTitle: request.course.title,
+      courseSlug: request.course.slug,
+      approved,
+      withdrawn: kind === "withdrawn",
+      reviewNote: approved ? null : reviewNote,
+    });
+    console.info("Enrollment email accepted by SMTP.", { enrollmentRequestId: request.id, messageId: receipt.messageId, kind });
+    return receipt;
+  } catch (error) {
+    const failure = error as { code?: string; responseCode?: number } | null;
+    console.error("Enrollment decision email failed.", {
+      enrollmentRequestId: request.id,
+      kind,
+      code: failure?.code,
+      responseCode: failure?.responseCode,
+    });
+    return null;
+  }
+}
+
 export async function PATCH(request: NextRequest) {
   if (!isTrustedOrigin(request)) {
     return errorResponse("Request origin could not be verified.", 403);
@@ -114,11 +144,89 @@ export async function PATCH(request: NextRequest) {
       courseId: true,
       status: true,
       classLevel: true,
+      reviewedAt: true,
+      reviewNote: true,
       user: { select: { fullName: true, email: true, studentId: true } },
       course: { select: { title: true, slug: true } },
     },
   });
   if (!requestRecord) return errorResponse("Enrollment request not found.", 404);
+  if (
+    parsed.data.action === "RESEND_WITHDRAWAL_EMAIL" ||
+    parsed.data.action === "RESEND_APPROVAL_EMAIL" ||
+    parsed.data.action === "RESEND_REJECTION_EMAIL"
+  ) {
+    const kind =
+      parsed.data.action === "RESEND_APPROVAL_EMAIL"
+        ? "approved"
+        : parsed.data.action === "RESEND_REJECTION_EMAIL"
+          ? "rejected"
+          : "withdrawn";
+    const allowed =
+      kind === "approved"
+        ? requestRecord.status === "APPROVED"
+        : kind === "rejected"
+          ? requestRecord.status === "REJECTED"
+          : requestRecord.status === "REVIEWING" && Boolean(requestRecord.reviewedAt) && Boolean(requestRecord.reviewNote);
+    if (!allowed) {
+      return errorResponse("This request status does not allow that email to be resent.", 409);
+    }
+    const receipt = await sendDecisionEmail(requestRecord, requestRecord.reviewNote, kind);
+    if (!receipt) {
+      return errorResponse("Could not resend the email. Please try again.", 502);
+    }
+    const label = kind === "approved" ? "Approval" : kind === "rejected" ? "Rejection" : "Withdrawal";
+    return NextResponse.json({
+      success: true,
+      message: `${label} email submitted for delivery.`,
+    });
+  }
+
+  if (parsed.data.action === "UNAPPROVE") {
+    const { reviewNote } = parsed.data;
+    const updatedRequest = await db.$transaction(async (tx) => {
+      const changed = await tx.enrollmentRequest.updateMany({
+        where: { id: requestRecord.id, status: "APPROVED" },
+        data: { status: "REVIEWING", reviewedById: user.id, reviewNote, reviewedAt: new Date() },
+      });
+      if (!changed.count) return null;
+
+      await tx.enrollment.updateMany({
+        where: { userId: requestRecord.userId, courseId: requestRecord.courseId, status: "ACTIVE" },
+        data: { status: "CANCELLED" },
+      });
+
+      return tx.enrollmentRequest.findUniqueOrThrow({
+        where: { id: requestRecord.id },
+        include: enrollmentRequestDetailInclude,
+      });
+    });
+
+    if (!updatedRequest) return errorResponse("Only an approved request can be unapproved.", 409);
+
+    after(() =>
+      createUserNotification({
+        userId: requestRecord.userId,
+        title: "Course access withdrawn",
+        content: `Your access to "${requestRecord.course.title}" has been removed while we review your enrollment. Reason: ${reviewNote}`,
+        type: "ENROLLMENT_APPROVAL_WITHDRAWN",
+        category: "ALERT",
+        link: "/dashboard?tab=enrollments",
+      }).catch(() => {
+        console.error("Enrollment withdrawal notification failed.", { enrollmentRequestId: requestRecord.id });
+      }),
+    );
+
+    const receipt = await sendDecisionEmail(requestRecord, reviewNote, "withdrawn");
+    return NextResponse.json({
+      success: true,
+      data: { ...updatedRequest, decisionEmailAccepted: Boolean(receipt) },
+      message: receipt
+        ? "Course access removed. Withdrawal email submitted for delivery."
+        : "Course access removed. The email could not be sent. Use Resend withdrawal email to try again.",
+    });
+  }
+
   if (!["PENDING", "REVIEWING"].includes(requestRecord.status)) {
     return errorResponse(
       `This request is already ${requestRecord.status.toLowerCase()} and cannot be reviewed again.`,
@@ -153,6 +261,16 @@ export async function PATCH(request: NextRequest) {
   if (parsed.data.action === "APPROVE") {
     const enrolledAt = new Date();
     const result = await db.$transaction(async (tx) => {
+      const changed = await tx.enrollmentRequest.updateMany({
+        where: { id: requestRecord.id, status: { in: ["PENDING", "REVIEWING"] } },
+        data: {
+          status: "APPROVED",
+          reviewedById: user.id,
+          reviewNote: parsed.data.reviewNote,
+          reviewedAt: enrolledAt,
+        },
+      });
+      if (!changed.count) return null;
       const enrollment = await tx.enrollment.upsert({
         where: {
           userId_courseId: {
@@ -198,27 +316,10 @@ export async function PATCH(request: NextRequest) {
         },
       });
 
-      const enrollmentRequest = await tx.enrollmentRequest.update({
-        where: { id: requestRecord.id },
-        data: {
-          status: "APPROVED",
-          reviewedById: user.id,
-          reviewNote: parsed.data.reviewNote,
-          reviewedAt: enrolledAt,
-        },
-      });
-      return { enrollment, enrollmentRequest, studentId };
+      return { enrollment, studentId };
     });
+    if (!result) return errorResponse("The request status has changed. Refresh and try again.", 409);
     void ensureEnrollmentAccessCode(result.enrollment.id).catch(() => undefined);
-    void sendEnrollmentDecisionEmail({
-      studentName: requestRecord.user.fullName,
-      studentEmail: requestRecord.user.email,
-      courseTitle: requestRecord.course.title,
-      courseSlug: requestRecord.course.slug,
-      approved: true,
-      reviewNote: parsed.data.reviewNote,
-    }).catch(() => undefined);
-
     void createUserNotification({
       userId: requestRecord.userId,
       title: "Enrollment approved",
@@ -243,15 +344,19 @@ export async function PATCH(request: NextRequest) {
       where: { id: requestRecord.id },
       include: enrollmentRequestDetailInclude,
     });
+    const receipt = await sendDecisionEmail(requestRecord, null, "approved");
     return NextResponse.json({
       success: true,
-      data: updatedRequest,
+      data: { ...updatedRequest, decisionEmailAccepted: Boolean(receipt) },
+      message: receipt
+        ? "Course access activated. Approval email submitted for delivery."
+        : "Course access activated. The email could not be sent. Use Resend approval email to try again.",
       enrollment: result.enrollment,
     });
   }
 
-  const result = await db.enrollmentRequest.update({
-    where: { id: requestRecord.id },
+  const result = await db.enrollmentRequest.updateMany({
+    where: { id: requestRecord.id, status: { in: ["PENDING", "REVIEWING"] } },
     data: {
       status: "REJECTED",
       reviewedById: user.id,
@@ -259,15 +364,7 @@ export async function PATCH(request: NextRequest) {
       reviewedAt: new Date(),
     },
   });
-  void sendEnrollmentDecisionEmail({
-    studentName: requestRecord.user.fullName,
-    studentEmail: requestRecord.user.email,
-    courseTitle: requestRecord.course.title,
-    courseSlug: requestRecord.course.slug,
-    approved: false,
-    reviewNote: parsed.data.reviewNote,
-  }).catch(() => undefined);
-
+  if (!result.count) return errorResponse("The request status has changed. Refresh and try again.", 409);
   const rejectionNote = parsed.data.reviewNote?.trim();
   void createUserNotification({
     userId: requestRecord.userId,
@@ -281,8 +378,15 @@ export async function PATCH(request: NextRequest) {
   }).catch(() => undefined);
 
   const updatedRequest = await db.enrollmentRequest.findUniqueOrThrow({
-    where: { id: result.id },
+    where: { id: requestRecord.id },
     include: enrollmentRequestDetailInclude,
   });
-  return NextResponse.json({ success: true, data: updatedRequest });
+  const receipt = await sendDecisionEmail(requestRecord, parsed.data.reviewNote, "rejected");
+  return NextResponse.json({
+    success: true,
+    data: { ...updatedRequest, decisionEmailAccepted: Boolean(receipt) },
+    message: receipt
+      ? "Request rejected. Rejection email submitted for delivery."
+      : "Request rejected. The email could not be sent. Use Resend rejection email to try again.",
+  });
 }

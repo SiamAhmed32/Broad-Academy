@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Search } from "lucide-react";
 
 import ExamRequestReviewDialog, {
@@ -51,12 +51,15 @@ export default function AdminExamRequestsPage() {
   const [statusFilter, setStatusFilter] = useState("PENDING");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const lastSearchRef = useRef("");
+  const hasMountedRef = useRef(false);
 
   const [selectedRequest, setSelectedRequest] = useState<ExamRequestDetail | null>(null);
   const [reviewNote, setReviewNote] = useState("");
   const [reviewing, setReviewing] = useState(false);
 
-  async function loadRequests(q: string, st: string, pg: number, id: string) {
+  const loadRequests = useCallback(async (q: string, st: string, pg: number, id: string) => {
     setLoading(true);
     const params = new URLSearchParams({ page: String(pg), limit: "15" });
     if (id) {
@@ -71,6 +74,7 @@ export default function AdminExamRequestsPage() {
     if (result.success && result.data) {
       setRequests(result.data.requests);
       setPagination(result.data.pagination);
+      setHasLoaded(true);
       if (id && result.data.requests[0]) {
         setSelectedRequest(result.data.requests[0]);
         setReviewNote(result.data.requests[0].reviewNote ?? "");
@@ -78,21 +82,26 @@ export default function AdminExamRequestsPage() {
     } else {
       setRequests([]);
       setPagination(emptyPagination);
+      setHasLoaded(true);
       showToast(result.message ?? "Could not load exam access requests.", true);
     }
     setLoading(false);
-  }
+  }, [showToast]);
 
   useEffect(() => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
+    const delay =
+      !hasMountedRef.current || search === lastSearchRef.current ? 0 : 180;
+    hasMountedRef.current = true;
+    lastSearchRef.current = search;
     searchTimer.current = setTimeout(
-      () => loadRequests(search, statusFilter, page, requestId),
-      300,
+      () => void loadRequests(search, statusFilter, page, requestId),
+      delay,
     );
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
     };
-  }, [search, statusFilter, page, requestId]);
+  }, [search, statusFilter, page, requestId, loadRequests]);
 
   function closeReviewDialog() {
     setSelectedRequest(null);
@@ -165,7 +174,7 @@ export default function AdminExamRequestsPage() {
         </div>
       </AdminCard>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading />
       ) : requests.length === 0 ? (
         <AdminEmpty
@@ -178,7 +187,7 @@ export default function AdminExamRequestsPage() {
         />
       ) : (
         <motion.div
-          className="space-y-3"
+          className={`space-y-3 transition-opacity ${loading ? "opacity-60" : ""}`}
           variants={{ show: { transition: { staggerChildren: 0.05 } } }}
           initial="hidden"
           animate="show"

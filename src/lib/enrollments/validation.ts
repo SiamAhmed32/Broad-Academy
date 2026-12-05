@@ -36,7 +36,7 @@ export const enrollmentRequestSchema = z.object({
 export const enrollmentReviewSchema = z
   .object({
     id: z.string().trim().min(1),
-    action: z.enum(["REVIEWING", "APPROVE", "REJECT"]),
+    action: z.enum(["REVIEWING", "APPROVE", "REJECT", "UNAPPROVE", "RESEND_WITHDRAWAL_EMAIL", "RESEND_APPROVAL_EMAIL", "RESEND_REJECTION_EMAIL"]),
     reviewNote: z
       .string()
       .trim()
@@ -46,11 +46,11 @@ export const enrollmentReviewSchema = z
       .transform((value) => value || null),
   })
   .superRefine((value, context) => {
-    if (value.action === "REJECT" && (!value.reviewNote || value.reviewNote.length < 3)) {
+    if ((value.action === "REJECT" || value.action === "UNAPPROVE") && (!value.reviewNote || value.reviewNote.length < 3)) {
       context.addIssue({
         code: "custom",
         path: ["reviewNote"],
-        message: "Add a short reason before rejecting this request.",
+        message: "Enter a reason of at least 3 characters.",
       });
     }
   });

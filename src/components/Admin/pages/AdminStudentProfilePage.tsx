@@ -232,29 +232,6 @@ export default function AdminStudentProfilePage({ studentId }: { studentId: stri
 
   return (
     <div className="space-y-6">
-      <nav aria-label="Breadcrumb" className="text-sm">
-        <ol className="flex flex-wrap items-center gap-2 text-slate-400">
-          <li>
-            <Link href="/admin" className="font-medium text-accent hover:underline">
-              Dashboard
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li>
-            <Link
-              href="/admin/students?tab=progress"
-              className="font-medium text-accent hover:underline"
-            >
-              Students
-            </Link>
-          </li>
-          <li aria-hidden>/</li>
-          <li className="font-medium text-slate-500" aria-current="page">
-            Student Profile
-          </li>
-        </ol>
-      </nav>
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold tracking-[-0.03em] text-navy sm:text-3xl">
           Student Profile

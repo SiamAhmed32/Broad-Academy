@@ -99,6 +99,9 @@ export default function AdminDocumentsPage() {
   const [statusFilter, setStatusFilter] = useState("");
   const [page, setPage] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
+  const lastSearchRef = useRef("");
+  const hasMountedRef = useRef(false);
   const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [replyingTo, setReplyingTo] = useState<Document | null>(null);
 
@@ -118,13 +121,18 @@ export default function AdminDocumentsPage() {
       setDocuments(res.data.documents);
       setPagination(res.data.pagination);
       setCounts(res.data.counts);
+      setHasLoaded(true);
     }
     setLoading(false);
   }, []);
 
   useEffect(() => {
     if (searchTimer.current) clearTimeout(searchTimer.current);
-    searchTimer.current = setTimeout(() => loadDocuments(search, statusFilter, page), 300);
+    const delay =
+      !hasMountedRef.current || search === lastSearchRef.current ? 0 : 180;
+    hasMountedRef.current = true;
+    lastSearchRef.current = search;
+    searchTimer.current = setTimeout(() => void loadDocuments(search, statusFilter, page), delay);
     return () => {
       if (searchTimer.current) clearTimeout(searchTimer.current);
     };
@@ -222,7 +230,7 @@ export default function AdminDocumentsPage() {
       </AdminCard>
 
       {/* Main Grid/List View */}
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading label="Loading document submissions..." />
       ) : documents.length === 0 ? (
         <AdminEmpty
@@ -231,7 +239,7 @@ export default function AdminDocumentsPage() {
         />
       ) : (
         <motion.div
-          className="space-y-3"
+          className={`space-y-3 transition-opacity ${loading ? "opacity-60" : ""}`}
           variants={{ show: { transition: { staggerChildren: 0.04 } } }}
           initial="hidden"
           animate="show"

@@ -22,6 +22,8 @@ import {
 import { useAdminCan } from "@/components/Admin/AdminPermissionsContext";
 import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
 import { adminFetch } from "@/lib/admin/client";
+import ExamMathText from "@/components/Exams/ExamMathText";
+import { AdminImageUpload } from "@/components/Admin/ui/AdminImageUpload";
 
 type CourseOption = { id: string; title: string };
 type LessonOption = { id: string; title: string; type: string };
@@ -34,6 +36,7 @@ type ContentResponse = {
 type QuizOption = { text: string; isCorrect: boolean; displayOrder: number };
 type QuizQuestion = {
   prompt: string;
+  imageUrl?: string | null;
   explanation: string;
   explanationVideoUrl: string;
   displayOrder: number;
@@ -77,6 +80,7 @@ function mapQuizFromApi(data: QuizApiPayload): Quiz {
     timeLimitSeconds: data.timeLimitSeconds ?? null,
     questions: data.questions.map((q, qi) => ({
       prompt: q.prompt,
+      imageUrl: q.imageUrl,
       explanation: q.explanation ?? "",
       explanationVideoUrl: q.explanationVideoUrl ?? "",
       displayOrder: qi,
@@ -106,6 +110,7 @@ export default function AdminQuizzesPage() {
   const [loading, setLoading] = useState(true);
   const [contentLoading, setContentLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [pendingUploads, setPendingUploads] = useState(0);
   const [error, setError] = useState("");
   const [quiz, setQuiz] = useState<Quiz>(emptyQuiz());
   const { showToast } = useAdminToast();
@@ -298,6 +303,7 @@ export default function AdminQuizzesPage() {
 
   async function handleSave(e: React.FormEvent) {
     e.preventDefault();
+    if (pendingUploads > 0) return;
     if (!lessonId) return;
     setError("");
 
@@ -331,6 +337,7 @@ export default function AdminQuizzesPage() {
       timeLimitSeconds: quiz.timeLimitSeconds,
       questions: quiz.questions.map((q, qi) => ({
         prompt: q.prompt.trim(),
+        imageUrl: q.imageUrl || null,
         explanation: q.explanation.trim() || null,
         explanationVideoUrl: q.explanationVideoUrl.trim() || null,
         displayOrder: qi,
@@ -502,6 +509,20 @@ export default function AdminQuizzesPage() {
                   className="min-h-[80px]"
                 />
               </AdminField>
+              <p className="my-2 text-xs text-slate-500">
+                Use <code>{"\\(x^2\\)"}</code> for formulas in questions, options, or explanations.
+              </p>
+              {question.prompt && <ExamMathText text={question.prompt} showErrors />}
+              <AdminImageUpload
+                label="Formula image or diagram (optional)"
+                value={question.imageUrl ?? ""}
+                onChange={(imageUrl) => updateQuestion(qIndex, { imageUrl })}
+                onUploadingChange={(uploading) =>
+                  setPendingUploads((count) => count + (uploading ? 1 : -1))
+                }
+                purpose="quiz-question-image"
+                aspect="video"
+              />
               <div className="mt-4 space-y-3">
                 <p className="text-sm font-medium text-navy">Answer options</p>
                 <p className="text-xs text-slate-500">
@@ -587,7 +608,7 @@ export default function AdminQuizzesPage() {
                 <Plus className="h-4 w-4" />
                 Add question
               </AdminButton>
-              <AdminButton type="submit" isLoading={saving}>
+              <AdminButton type="submit" isLoading={saving} disabled={pendingUploads > 0}>
                 Save quiz
               </AdminButton>
             </div>

@@ -1,6 +1,7 @@
 "use client";
 
 export { default as AdminShell } from "./AdminShell";
+export { AdminHeaderActions } from "./AdminHeaderActions";
 export { AdminPageHeader } from "./AdminPageHeader";
 export { AdminAvatar } from "./ui/AdminAvatar";
 export { AdminBadge } from "./ui/AdminBadge";

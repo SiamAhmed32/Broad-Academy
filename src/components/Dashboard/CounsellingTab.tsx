@@ -45,13 +45,11 @@ const filters = [
 export function CounsellingTab({
   profile,
   notify,
-  view: controlledView,
-  onViewChange: controlledOnViewChange,
+  view,
 }: {
   profile: StudentProfile;
   notify: (message: string, error?: boolean) => void;
-  view?: "list" | "calendar";
-  onViewChange?: (view: "list" | "calendar") => void;
+  view: "list" | "calendar";
 }) {
   const router = useRouter();
   const dialogOpener = useRef<HTMLElement | null>(null);
@@ -70,10 +68,6 @@ export function CounsellingTab({
     if (target?.isConnected && !target.matches(":disabled")) target.focus();
     else pageTitle.current?.focus();
   }
-  const [internalView, setInternalView] = useState<"list" | "calendar">(
-    "calendar",
-  );
-  const view = controlledView ?? internalView;
   const [month, setMonth] = useState(() =>
     dhakaDateKey(new Date()).slice(0, 7),
   );
@@ -105,11 +99,6 @@ export function CounsellingTab({
 
   function changeStatus(value: string) {
     setStatus(value);
-    setPage(1);
-  }
-  function changeView(value: "list" | "calendar") {
-    if (controlledOnViewChange) controlledOnViewChange(value);
-    else setInternalView(value);
     setPage(1);
   }
   async function bookingSuccess() {
@@ -217,29 +206,6 @@ export function CounsellingTab({
       >
         {view === "list" ? (
           <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-3 sm:flex-row sm:flex-wrap sm:items-center sm:p-4">
-            <div
-              className="inline-flex self-start rounded-lg bg-slate-100 p-1"
-              role="group"
-              aria-label="Session view"
-            >
-              {(
-                [
-                  { value: "list", label: "List", icon: List },
-                  { value: "calendar", label: "Calendar", icon: CalendarDays },
-                ] as const
-              ).map((item) => (
-                <button
-                  key={item.value}
-                  type="button"
-                  aria-pressed={view === item.value}
-                  onClick={() => changeView(item.value)}
-                  className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-xs font-semibold transition ${view === item.value ? "bg-white text-navy shadow-sm" : "text-slate-500 hover:text-navy"}`}
-                >
-                  <item.icon className="h-4 w-4" />
-                  {item.label}
-                </button>
-              ))}
-            </div>
             <label className="relative min-w-0 flex-1 sm:min-w-48">
               <span className="sr-only">Search sessions</span>
               <Search className="absolute left-3 top-3 h-4 w-4 text-slate-400" />
@@ -513,7 +479,7 @@ export function CounsellingTab({
           <Dialog.Overlay className="fixed inset-0 z-[150] bg-navy/45 backdrop-blur-sm" />
           <Dialog.Content
             onCloseAutoFocus={restoreFocus}
-            className="fixed left-1/2 top-1/2 z-[151] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white shadow-2xl sm:max-h-[calc(100dvh-4rem)]"
+            className="fixed left-1/2 top-1/2 z-[151] max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-2xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white text-navy shadow-2xl [color-scheme:light] sm:max-h-[calc(100dvh-4rem)]"
           >
             <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-white px-5 py-4 sm:px-7">
               <div>

@@ -4,8 +4,6 @@ import { Layout } from "@/components/Layout";
 import { InstructorsPage } from "@/components/Instructors";
 import { fetchTeamMembers } from "@/lib/instructors/fetch";
 
-export const dynamic = "force-dynamic";
-
 export const metadata: Metadata = {
   title: "Instructors | Broad Academy",
   description:

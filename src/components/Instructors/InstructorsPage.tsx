@@ -13,7 +13,7 @@ const InstructorsPage = ({ initialData }: InstructorsPageProps) => {
   const { instructors, mentors } = initialData;
 
   return (
-    <main className="overflow-hidden bg-soft">
+    <main className="overflow-hidden bg-heroBg">
       <section className="py-14 sm:py-20">
         <Container>
           <div className="text-center">

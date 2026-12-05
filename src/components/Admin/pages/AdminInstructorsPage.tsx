@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, Pencil, Plus, Search, Star } from "lucide-react";
 
 import {
@@ -50,33 +50,38 @@ const statusVariant: Record<InstructorStatus, "success" | "warning" | "muted"> =
   DRAFT: "muted",
 };
 
+const PAGE_SIZE = 10;
+
 export default function AdminInstructorsPage() {
   const shouldReduceMotion = useReducedMotion();
-  const [instructors, setInstructors] = useState<Instructor[]>([]);
+  const [cachedInstructors, setCachedInstructors] = useState<Instructor[] | null>(null);
+  const [remoteInstructors, setRemoteInstructors] = useState<Instructor[]>([]);
   const [specialties, setSpecialties] = useState<string[]>([]);
   const [counts, setCounts] = useState<Record<InstructorStatus, number>>({
     ACTIVE: 0,
     INACTIVE: 0,
     DRAFT: 0,
   });
-  const [pagination, setPagination] = useState<AdminPaginationMeta>({
+  const [remotePagination, setRemotePagination] = useState<AdminPaginationMeta>({
     page: 1,
-    limit: 10,
+    limit: PAGE_SIZE,
     total: 0,
     totalPages: 1,
   });
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [search, setSearch] = useState("");
   const [status, setStatus] = useState("ALL");
   const [specialty, setSpecialty] = useState("");
   const [featured, setFeatured] = useState("all");
   const [sort, setSort] = useState("order");
   const [page, setPage] = useState(1);
+  const lastSearchRef = useRef("");
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
-      limit: "10",
+      limit: String(PAGE_SIZE),
       status,
       featured,
       sort,
@@ -86,26 +91,108 @@ export default function AdminInstructorsPage() {
     return params.toString();
   }, [featured, page, search, sort, specialty, status]);
 
-  const loadInstructors = useCallback(async () => {
+  const applyInitialResponse = useCallback(
+    (res: Awaited<ReturnType<typeof adminFetch<InstructorsResponse>>>) => {
+      if (res.success && res.data) {
+        setSpecialties(res.data.specialties);
+        setCounts(res.data.counts);
+        if (res.data.pagination.total <= res.data.instructors.length) {
+          setCachedInstructors(res.data.instructors);
+        } else {
+          setCachedInstructors(null);
+          setRemoteInstructors(res.data.instructors.slice(0, PAGE_SIZE));
+          setRemotePagination({
+            ...res.data.pagination,
+            limit: PAGE_SIZE,
+            totalPages: Math.max(1, Math.ceil(res.data.pagination.total / PAGE_SIZE)),
+          });
+        }
+        setHasLoaded(true);
+      }
+      setLoading(false);
+    },
+    [],
+  );
+
+  const loadRemote = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     const res = await adminFetch<InstructorsResponse>(
       `/api/admin/instructors?${queryString}`,
+      { signal },
     );
+    if (signal?.aborted) return;
     if (res.success && res.data) {
-      setInstructors(res.data.instructors);
+      setRemoteInstructors(res.data.instructors);
       setSpecialties(res.data.specialties);
       setCounts(res.data.counts);
-      setPagination(res.data.pagination);
+      setRemotePagination(res.data.pagination);
+      setHasLoaded(true);
     }
     setLoading(false);
   }, [queryString]);
 
   useEffect(() => {
+    const controller = new AbortController();
+    void adminFetch<InstructorsResponse>(
+      "/api/admin/instructors?page=1&limit=50&status=ALL&featured=all&sort=order",
+      { signal: controller.signal },
+    ).then((res) => {
+      if (!controller.signal.aborted) applyInitialResponse(res);
+    });
+    return () => controller.abort();
+  }, [applyInitialResponse]);
+
+  useEffect(() => {
+    if (!hasLoaded || cachedInstructors !== null) return;
+    const controller = new AbortController();
+    const searchChanged = search !== lastSearchRef.current;
     const timer = window.setTimeout(() => {
-      void loadInstructors();
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [loadInstructors]);
+      lastSearchRef.current = search;
+      void loadRemote(controller.signal);
+    }, searchChanged ? 180 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cachedInstructors, hasLoaded, loadRemote, search]);
+
+  const localResult = useMemo(() => {
+    if (cachedInstructors === null) return null;
+    const query = search.trim().toLowerCase();
+    const filtered = cachedInstructors.filter((item) => {
+      if (status !== "ALL" && item.status !== status) return false;
+      if (featured === "true" && !item.featured) return false;
+      if (featured === "false" && item.featured) return false;
+      if (specialty && item.specialty.toLowerCase() !== specialty.toLowerCase()) return false;
+      if (!query) return true;
+      return (
+        item.fullName.toLowerCase().includes(query) ||
+        item.title.toLowerCase().includes(query) ||
+        item.specialty.toLowerCase().includes(query)
+      );
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "featured") return Number(b.featured) - Number(a.featured) || a.displayOrder - b.displayOrder;
+      if (sort === "rating") return b.rating - a.rating || b.reviewCount - a.reviewCount;
+      if (sort === "students") return b.studentsCount - a.studentsCount;
+      if (sort === "newest") return b.createdAt.localeCompare(a.createdAt);
+      if (sort === "name-asc") return a.fullName.localeCompare(b.fullName);
+      return a.displayOrder - b.displayOrder || b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return {
+      instructors: sorted.slice(start, start + PAGE_SIZE),
+      pagination: { page: safePage, limit: PAGE_SIZE, total, totalPages },
+    };
+  }, [cachedInstructors, featured, page, search, sort, specialty, status]);
+
+  const instructors = localResult ? localResult.instructors : remoteInstructors;
+  const pagination = localResult ? localResult.pagination : remotePagination;
 
   const hasFilters = Boolean(search.trim() || specialty || status !== "ALL" || featured !== "all");
 
@@ -198,7 +285,7 @@ export default function AdminInstructorsPage() {
         </div>
       </AdminCard>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading label="Loading instructors..." />
       ) : instructors.length === 0 ? (
         <AdminEmpty
@@ -223,7 +310,7 @@ export default function AdminInstructorsPage() {
           }}
         />
       ) : (
-        <AdminCard className="overflow-hidden p-0">
+        <AdminCard className={`overflow-hidden p-0 transition-opacity ${loading ? "opacity-60" : ""}`}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80">

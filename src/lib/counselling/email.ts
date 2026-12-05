@@ -38,13 +38,27 @@ function sessionTimeText(scheduledAt: Date | null | undefined) {
 function emailShell(heading: string, bodyHtml: string) {
   const appName = "Broad Academy";
   return `
+    <!doctype html>
+    <html lang="en">
+    <head>
+      <meta name="viewport" content="width=device-width, initial-scale=1" />
+      <style>
+        @media only screen and (max-width: 480px) {
+          .booking-email-content { padding: 20px !important; }
+          .booking-email-details { padding: 14px !important; }
+          .booking-email-address td { display: block !important; width: auto !important; }
+          .booking-email-address .booking-email-value { padding-top: 0 !important; }
+        }
+      </style>
+    </head>
+    <body style="margin:0">
     <div style="margin:0;background:#f3f7fb;padding:32px 16px;font-family:Arial,sans-serif;color:#163351">
       <div style="max-width:560px;margin:0 auto;background:#ffffff;border-radius:24px;overflow:hidden;border:1px solid #e5edf5">
         <div style="background:#163351;padding:28px 32px;color:#ffffff">
           <div style="font-size:20px;font-weight:700">${appName}</div>
           <div style="margin-top:6px;font-size:12px;letter-spacing:1.6px;color:#8cf0d0">BEYOND INFINITY</div>
         </div>
-        <div style="padding:32px">
+        <div class="booking-email-content" style="padding:32px">
           <h1 style="margin:0 0 16px;font-size:24px;line-height:1.25;color:#163351">${heading}</h1>
           ${bodyHtml}
           <hr style="margin:24px 0;border:none;border-top:1px solid #e5edf5" />
@@ -54,6 +68,8 @@ function emailShell(heading: string, bodyHtml: string) {
         </div>
       </div>
     </div>
+    </body>
+    </html>
   `;
 }
 
@@ -73,9 +89,9 @@ export async function sendBookingConfirmationEmail(data: BookingEmailData) {
         <p style="margin:0 0 24px;color:#61758a;line-height:1.7">
           Thank you for your counselling request. Our team will contact you to confirm your session and share the session fee before the meeting.
         </p>
-        <div style="padding:20px;border-radius:16px;background:#f3f7fb">
-          <table style="width:100%;border-collapse:collapse;font-size:14px">
-            <tr><td style="padding:8px 0;color:#61758a;width:140px">Class</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.educationLevel)}</td></tr>
+        <div class="booking-email-details" style="padding:20px;border-radius:16px;background:#f3f7fb">
+          <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px">
+            <tr><td style="padding:8px 0;color:#61758a;width:28%">Class</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.educationLevel)}</td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Phone</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.phone)}</td></tr>
           </table>
         </div>
@@ -91,10 +107,10 @@ export async function sendBookingConfirmationEmail(data: BookingEmailData) {
     html: emailShell(
       "New Counselling Booking",
       `
-        <div style="padding:20px;border-radius:16px;background:#f3f7fb">
-          <table style="width:100%;border-collapse:collapse;font-size:14px">
-            <tr><td style="padding:8px 0;color:#61758a;width:140px">Name</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.fullName)}</td></tr>
-            <tr><td style="padding:8px 0;color:#61758a">Email</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.email)}</td></tr>
+        <div class="booking-email-details" style="padding:20px;border-radius:16px;background:#f3f7fb">
+          <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px">
+            <tr><td style="padding:8px 0;color:#61758a;width:28%">Name</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.fullName)}</td></tr>
+            <tr class="booking-email-address"><td style="padding:8px 0;color:#61758a">Email</td><td class="booking-email-value" style="padding:8px 0;font-weight:600;overflow-wrap:anywhere;word-break:break-word"><a style="color:#075bc7;overflow-wrap:anywhere;word-break:break-word" href="mailto:${escapeHtml(data.email)}">${escapeHtml(data.email)}</a></td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Phone</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.phone)}</td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Class</td><td style="padding:8px 0;font-weight:600">${escapeHtml(data.educationLevel)}</td></tr>
           </table>
@@ -261,9 +277,9 @@ export async function sendCounsellingPaymentSubmittedEmails({
     html: emailShell(
       "Counselling payment proof submitted",
       `
-        <div style="padding:20px;border-radius:16px;background:#f3f7fb">
-          <table style="width:100%;border-collapse:collapse;font-size:14px">
-            <tr><td style="padding:8px 0;color:#61758a;width:140px">Student</td><td style="padding:8px 0;font-weight:600">${escapeHtml(fullName)}</td></tr>
+        <div class="booking-email-details" style="padding:20px;border-radius:16px;background:#f3f7fb">
+          <table style="width:100%;table-layout:fixed;border-collapse:collapse;font-size:14px">
+            <tr><td style="padding:8px 0;color:#61758a;width:28%">Student</td><td style="padding:8px 0;font-weight:600">${escapeHtml(fullName)}</td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Email</td><td style="padding:8px 0;font-weight:600">${escapeHtml(email)}</td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Session</td><td style="padding:8px 0;font-weight:600">${sessionTimeText(scheduledAt)}</td></tr>
             <tr><td style="padding:8px 0;color:#61758a">Amount</td><td style="padding:8px 0;font-weight:600">${amount}</td></tr>

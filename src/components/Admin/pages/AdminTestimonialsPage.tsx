@@ -2,7 +2,7 @@
 
 import { motion, useReducedMotion } from "framer-motion";
 import { Archive, Pencil, Plus, RotateCcw, Search, Star } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   AdminBadge,
@@ -72,21 +72,25 @@ const statusVariant: Record<TestimonialStatus, "muted" | "success" | "warning"> 
   ARCHIVED: "warning",
 };
 
+const PAGE_SIZE = 10;
+
 export default function AdminTestimonialsPage() {
   const shouldReduceMotion = useReducedMotion();
-  const [testimonials, setTestimonials] = useState<Testimonial[]>([]);
+  const [cachedTestimonials, setCachedTestimonials] = useState<Testimonial[] | null>(null);
+  const [remoteTestimonials, setRemoteTestimonials] = useState<Testimonial[]>([]);
   const [counts, setCounts] = useState<Record<TestimonialStatus, number>>({
     DRAFT: 0,
     PUBLISHED: 0,
     ARCHIVED: 0,
   });
-  const [pagination, setPagination] = useState<AdminPaginationMeta>({
+  const [remotePagination, setRemotePagination] = useState<AdminPaginationMeta>({
     page: 1,
-    limit: 10,
+    limit: PAGE_SIZE,
     total: 0,
     totalPages: 1,
   });
   const [loading, setLoading] = useState(true);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [showForm, setShowForm] = useState(false);
@@ -98,11 +102,12 @@ export default function AdminTestimonialsPage() {
   const [sort, setSort] = useState("order");
   const [page, setPage] = useState(1);
   const { showToast } = useAdminToast();
+  const lastSearchRef = useRef("");
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams({
       page: String(page),
-      limit: "10",
+      limit: String(PAGE_SIZE),
       status,
       featured,
       sort,
@@ -111,25 +116,120 @@ export default function AdminTestimonialsPage() {
     return params.toString();
   }, [featured, page, search, sort, status]);
 
-  const loadTestimonials = useCallback(async () => {
+  const applyInitialResponse = useCallback(
+    (res: Awaited<ReturnType<typeof adminFetch<TestimonialsResponse>>>) => {
+      if (res.success && res.data) {
+        setCounts(res.data.counts);
+        if (res.data.pagination.total <= res.data.testimonials.length) {
+          setCachedTestimonials(res.data.testimonials);
+        } else {
+          setCachedTestimonials(null);
+          setRemoteTestimonials(res.data.testimonials.slice(0, PAGE_SIZE));
+          setRemotePagination({
+            ...res.data.pagination,
+            limit: PAGE_SIZE,
+            totalPages: Math.max(1, Math.ceil(res.data.pagination.total / PAGE_SIZE)),
+          });
+        }
+        setHasLoaded(true);
+      }
+      setLoading(false);
+    },
+    [],
+  );
+
+  const loadInitial = useCallback(async (signal?: AbortSignal) => {
+    const res = await adminFetch<TestimonialsResponse>(
+      "/api/admin/testimonials?page=1&limit=100&status=ALL&featured=all&sort=order",
+      { signal },
+    );
+    if (!signal?.aborted) applyInitialResponse(res);
+  }, [applyInitialResponse]);
+
+  const loadRemote = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     const res = await adminFetch<TestimonialsResponse>(
       `/api/admin/testimonials?${queryString}`,
+      { signal },
     );
+    if (signal?.aborted) return;
     if (res.success && res.data) {
-      setTestimonials(res.data.testimonials);
+      setRemoteTestimonials(res.data.testimonials);
       setCounts(res.data.counts);
-      setPagination(res.data.pagination);
+      setRemotePagination(res.data.pagination);
+      setHasLoaded(true);
     }
     setLoading(false);
   }, [queryString]);
 
+  const reloadTestimonials = useCallback(async () => {
+    if (cachedTestimonials !== null) {
+      await loadInitial();
+    } else {
+      await loadRemote();
+    }
+  }, [cachedTestimonials, loadInitial, loadRemote]);
+
   useEffect(() => {
+    const controller = new AbortController();
+    void adminFetch<TestimonialsResponse>(
+      "/api/admin/testimonials?page=1&limit=100&status=ALL&featured=all&sort=order",
+      { signal: controller.signal },
+    ).then((res) => {
+      if (!controller.signal.aborted) applyInitialResponse(res);
+    });
+    return () => controller.abort();
+  }, [applyInitialResponse]);
+
+  useEffect(() => {
+    if (!hasLoaded || cachedTestimonials !== null) return;
+    const controller = new AbortController();
+    const searchChanged = search !== lastSearchRef.current;
     const timer = window.setTimeout(() => {
-      void loadTestimonials();
-    }, 220);
-    return () => window.clearTimeout(timer);
-  }, [loadTestimonials]);
+      lastSearchRef.current = search;
+      void loadRemote(controller.signal);
+    }, searchChanged ? 180 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [cachedTestimonials, hasLoaded, loadRemote, search]);
+
+  const localResult = useMemo(() => {
+    if (cachedTestimonials === null) return null;
+    const query = search.trim().toLowerCase();
+    const filtered = cachedTestimonials.filter((item) => {
+      if (status !== "ALL" && item.status !== status) return false;
+      if (featured === "true" && !item.featured) return false;
+      if (featured === "false" && item.featured) return false;
+      if (!query) return true;
+      return (
+        item.fullName.toLowerCase().includes(query) ||
+        item.identity.toLowerCase().includes(query) ||
+        item.review.toLowerCase().includes(query)
+      );
+    });
+
+    const sorted = [...filtered].sort((a, b) => {
+      if (sort === "newest") return b.createdAt.localeCompare(a.createdAt);
+      if (sort === "oldest") return a.createdAt.localeCompare(b.createdAt);
+      if (sort === "name-asc") return a.fullName.localeCompare(b.fullName);
+      if (sort === "rating") return b.rating - a.rating || a.displayOrder - b.displayOrder;
+      return a.displayOrder - b.displayOrder || b.createdAt.localeCompare(a.createdAt);
+    });
+
+    const total = sorted.length;
+    const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    const safePage = Math.min(page, totalPages);
+    const start = (safePage - 1) * PAGE_SIZE;
+    return {
+      testimonials: sorted.slice(start, start + PAGE_SIZE),
+      pagination: { page: safePage, limit: PAGE_SIZE, total, totalPages },
+    };
+  }, [cachedTestimonials, featured, page, search, sort, status]);
+
+  const testimonials = localResult ? localResult.testimonials : remoteTestimonials;
+  const pagination = localResult ? localResult.pagination : remotePagination;
 
   function openNewForm() {
     setEditingId(null);
@@ -174,7 +274,7 @@ export default function AdminTestimonialsPage() {
     setSaving(false);
     if (res.success) {
       resetForm();
-      await loadTestimonials();
+      await reloadTestimonials();
     } else {
       showToast(res.message || "Could not save testimonial.", true);
     }
@@ -200,7 +300,7 @@ export default function AdminTestimonialsPage() {
           });
 
     if (!res.success) showToast(res.message || "Could not update testimonial.", true);
-    await loadTestimonials();
+    await reloadTestimonials();
   }
 
   const hasFilters = Boolean(search.trim() || status !== "ALL" || featured !== "all");
@@ -397,7 +497,7 @@ export default function AdminTestimonialsPage() {
         </div>
       </AdminCard>
 
-      {loading ? (
+      {loading && !hasLoaded ? (
         <AdminLoading label="Loading testimonials..." />
       ) : testimonials.length === 0 ? (
         <AdminEmpty
@@ -421,7 +521,7 @@ export default function AdminTestimonialsPage() {
           }}
         />
       ) : (
-        <AdminCard className="overflow-hidden p-0">
+        <AdminCard className={`overflow-hidden p-0 transition-opacity ${loading ? "opacity-60" : ""}`}>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] text-left text-sm">
               <thead className="border-b border-slate-200 bg-slate-50/80">

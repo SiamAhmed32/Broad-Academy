@@ -1,11 +1,11 @@
 import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
-import { Prisma } from "@/generated/prisma/client";
 import { ADMIN_PERMISSIONS } from "@/lib/admin/permissions";
+import { adminCourseQuery, listAdminCourses } from "@/lib/admin/course-list";
 import { getCourseScope } from "@/lib/admin/course-scope";
 import { requireStaffApi } from "@/lib/admin/guard";
-import { paginate, paginationMeta, slugify } from "@/lib/admin/utils";
+import { paginationMeta, slugify } from "@/lib/admin/utils";
 import { adminCourseSchema, adminListQuerySchema } from "@/lib/admin/validation";
 import { errorResponse } from "@/lib/auth/response";
 import { isTrustedOrigin } from "@/lib/auth/security";
@@ -22,32 +22,10 @@ export async function GET(request: NextRequest) {
   );
   if (!parsed.success) return errorResponse("Invalid query.", 422);
 
-  const { search, status, page, limit, compact } = parsed.data;
-  const where = {
-    ...(scope ? { id: { in: scope } } : {}),
-    ...(status ? { status: status as "DRAFT" | "PUBLISHED" | "ARCHIVED" } : {}),
-    ...(search
-      ? {
-          OR: [
-            { title: { contains: search, mode: "insensitive" as const } },
-            { subject: { contains: search, mode: "insensitive" as const } },
-            { category: { contains: search, mode: "insensitive" as const } },
-          ],
-        }
-      : {}),
-  };
-
-  let orderBy: Prisma.CourseOrderByWithRelationInput[] = [{ updatedAt: "desc" }];
-  const sort = parsed.data.sort;
-  if (sort === "newest") orderBy = [{ createdAt: "desc" }];
-  else if (sort === "oldest") orderBy = [{ createdAt: "asc" }];
-  else if (sort === "title-asc") orderBy = [{ title: "asc" }];
-  else if (sort === "price-desc") orderBy = [{ price: "desc" }];
-  else if (sort === "price-asc") orderBy = [{ price: "asc" }];
-
-  const { skip, take } = paginate(page, limit);
+  const { page, limit, compact } = parsed.data;
 
   if (compact) {
+    const { where, orderBy, skip, take } = adminCourseQuery(scope, parsed.data);
     const [courses, total] = await Promise.all([
       db.course.findMany({
         where,
@@ -80,38 +58,10 @@ export async function GET(request: NextRequest) {
     );
   }
 
-  const [courses, total] = await Promise.all([
-    db.course.findMany({
-      where,
-      orderBy,
-      skip,
-      take,
-    }),
-    db.course.count({ where }),
-  ]);
-
-  const countsArray = await db.course.groupBy({
-    by: ['status'],
-    _count: true,
-  });
-
-  const counts = {
-    DRAFT: 0,
-    PUBLISHED: 0,
-    ARCHIVED: 0,
-  };
-  for (const c of countsArray) {
-    counts[c.status as keyof typeof counts] = c._count;
-  }
-
-  return NextResponse.json({
-    success: true,
-    data: { 
-      courses, 
-      pagination: paginationMeta(total, page, limit),
-      counts
-    },
-  });
+  return NextResponse.json(
+    { success: true, data: await listAdminCourses(scope, parsed.data) },
+    { headers: { "Cache-Control": "private, no-store" } },
+  );
 }
 
 export async function POST(request: NextRequest) {

@@ -14,6 +14,7 @@ import {
   sendCounsellingPaymentVerifiedEmail,
   sendCounsellingScheduleEmail,
 } from "@/lib/counselling/email";
+import { calendarMonthRange } from "@/lib/counselling/calendar";
 import { formatSessionDateTime } from "@/lib/counselling/schedule";
 import { counsellingAdminPatchSchema, canConfirmCounsellingSession } from "@/lib/counselling/payment";
 import { deletePaymentProof } from "@/lib/enrollments/cloudinary";
@@ -34,6 +35,11 @@ const counsellingListSchema = z.object({
     .default("newest"),
   dateFrom: z.coerce.date().optional(),
   dateTo: z.coerce.date().optional(),
+  /** Calendar view: sessions in this month (YYYY-MM) plus requests with no date yet. */
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/)
+    .optional(),
   page: z.coerce.number().int().min(1).max(10_000).default(1),
   limit: z.coerce.number().int().min(1).max(50).default(15),
 });
@@ -142,10 +148,12 @@ export async function GET(request: NextRequest) {
     sort,
     dateFrom,
     dateTo,
+    month,
     page,
     limit,
     search,
   } = parsed.data;
+  const monthRange = month ? calendarMonthRange(month) : null;
 
   const where: Prisma.CounsellingBookingWhereInput = {
     ...(view === "active"
@@ -163,6 +171,18 @@ export async function GET(request: NextRequest) {
             ...(dateFrom ? { gte: dateFrom } : {}),
             ...(dateTo ? { lte: dateTo } : {}),
           },
+        }
+      : {}),
+    ...(monthRange
+      ? {
+          AND: [
+            {
+              OR: [
+                { scheduledAt: { gte: monthRange.start, lt: monthRange.end } },
+                { scheduledAt: null },
+              ],
+            },
+          ],
         }
       : {}),
   };
