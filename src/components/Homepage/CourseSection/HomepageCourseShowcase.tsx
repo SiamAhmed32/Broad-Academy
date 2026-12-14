@@ -92,6 +92,8 @@ export default function HomepageCourseShowcase({
           }}
           onSwiper={(swiper) => {
             window.setTimeout(() => {
+              // The slider may be gone by now (navigated away / hot reload).
+              if (swiper.destroyed || !swiper.params) return;
               if (
                 typeof swiper.params.navigation !== "boolean" &&
                 swiper.params.navigation

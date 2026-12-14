@@ -4,6 +4,16 @@ import { db } from "@/lib/db";
 import { featuredCourseOrderBy } from "./homepage-order";
 import type { PublicCourse } from "./types";
 
+export const fetchHeroCourses = unstable_cache(
+  async () => db.course.findMany({
+    where: { status: "PUBLISHED" },
+    orderBy: [{ featured: "desc" }, ...await featuredCourseOrderBy(), { id: "asc" }],
+    select: { slug: true, title: true, thumbnailUrl: true, price: true },
+  }),
+  ["hero-courses"],
+  { revalidate: 60, tags: ["courses"] },
+);
+
 const publicCourseSelect = {
   id: true,
   slug: true,
