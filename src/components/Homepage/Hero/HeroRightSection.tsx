@@ -163,7 +163,7 @@ function CourseCard({
             {course.title}
           </h2>
           <p className="mt-1 text-lg font-bold text-accent">
-            {course.price ? `?${course.price.toLocaleString("en-US")}` : "????"}
+            {course.price ? `৳${course.price.toLocaleString("en-US")}` : "ফ্রি"}
           </p>
         </Link>
         {/* Room for the prev/next control, which the deck pins on top of this

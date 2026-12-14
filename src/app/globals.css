@@ -175,16 +175,16 @@ body {
   transform: scale(1.25);
 }
 
-/* �������������������������������������������������������������������������
-   Mobile bottom navigation - two-layer notch cradle + rotating ring FAB.
+/* ─────────────────────────────────────────────────────────────────────────
+   Mobile bottom navigation — two-layer notch cradle + rotating ring FAB.
 
    Layer 1 (.bnav__bg) is a full-bleed bar with a RECTANGULAR hole clipped
    out of its top-centre; a polygon cannot draw curves, so Layer 2
    (.bnav__cradle, a fixed 375x92 SVG clipped to a narrow centre strip)
    paints the curved pocket into that hole. Both layers measure
-   horizontally as calc(50% � Npx), so they can never drift apart and the
+   horizontally as calc(50% ± Npx), so they can never drift apart and the
    SVG's fixed width is irrelevant at any viewport.
-   ������������������������������������������������������������������������� */
+   ───────────────────────────────────────────────────────────────────────── */
 
 :root {
   /* Single source of truth for the bar's height: 11px top padding + a 50px row
@@ -256,7 +256,7 @@ body {
   --bnav-fab-lift: 22px;
   --bnav-slot: 92px; /* centre grid column */
 
-  /* Notch geometry - must stay in sync with the SVG path.
+  /* Notch geometry — must stay in sync with the SVG path.
      The hole is deliberately as wide as the cradle strip (not just as wide as
      the pocket): that way the flat bar contributes neither fill NOR rim light
      anywhere the cradle paints, so exactly one layer lights the top edge in
@@ -273,7 +273,7 @@ body {
   --bnav-strip-l: calc(50% - (var(--bnav-hole-half) + var(--bnav-cutfix)));
   --bnav-strip-r: calc(50% + (var(--bnav-hole-half) + var(--bnav-cutfix)));
 
-  /* colour - brand tokens only */
+  /* colour — brand tokens only */
   --bnav-surface: var(--color-navy);
   --bnav-rim: rgba(51, 140, 255, 0.45);
   --bnav-glint: var(--color-heroBg);
@@ -281,9 +281,9 @@ body {
   position: relative;
   z-index: 2;
   display: grid;
-  /* minmax(0,�): a bare 1fr has a min-content floor, so a long label on a
-     narrow phone would widen its column and shove the centre slot - and with
-     it the notch - off centre. */
+  /* minmax(0,·): a bare 1fr has a min-content floor, so a long label on a
+     narrow phone would widen its column and shove the centre slot — and with
+     it the notch — off centre. */
   grid-template-columns:
     minmax(0, 1fr) minmax(0, 1fr) var(--bnav-slot)
     minmax(0, 1fr) minmax(0, 1fr);
@@ -295,7 +295,7 @@ body {
   overflow: visible; /* the FAB escapes upward */
 }
 
-/* Layer 1 - flat bar with a rectangular hole in the top-centre */
+/* Layer 1 — flat bar with a rectangular hole in the top-centre */
 .bnav__bg {
   position: absolute;
   inset: 0;
@@ -316,7 +316,7 @@ body {
   );
 }
 
-/* Layer 2 - SVG cradle, clipped to a 114px centre strip */
+/* Layer 2 — SVG cradle, clipped to a 114px centre strip */
 .bnav__cradle {
   position: absolute;
   top: 0;
@@ -406,7 +406,7 @@ body {
   transform: translateX(-50%) scale(1);
 }
 
-/* The squircle FAB - absolutely positioned so its lift never depends on
+/* The squircle FAB — absolutely positioned so its lift never depends on
    the row height (a translateY(-60%) drifts out of the pocket when the
    label font changes). */
 .bnav__fab {
@@ -437,7 +437,7 @@ body {
 
 /* The rotating ring: a solid brand-blue base with a conic highlight sweeping
    round it. The sweep is a rotating child rather than an animated
-   `conic-gradient(from <angle>)`, deliberately - animating an angle needs the
+   `conic-gradient(from <angle>)`, deliberately — animating an angle needs the
    custom property to be registered via @property, and where that is
    unsupported (iOS < 16.4, older Android WebView) an unregistered property
    interpolates DISCRETELY, so the highlight would jump 180deg every 1.5s and
@@ -543,7 +543,7 @@ body {
     transform: translate(-50%, -50%) rotate(215deg);
   }
 
-  /* The panel and scrim slide/fade via TRANSITION, not animation - killing
+  /* The panel and scrim slide/fade via TRANSITION, not animation — killing
      `animation` here would be a no-op, which is what made the previous version
      of this block dead code. */
   .bnav__panel,
@@ -557,7 +557,7 @@ body {
 }
 
 /* Narrow phones: drop the labels so they cannot overflow, but keep the bar's
-   metrics. Shrinking the row here is pointless - --bnav-min floors the bar at
+   metrics. Shrinking the row here is pointless — --bnav-min floors the bar at
    74px either way, so a smaller row only shrinks the tap targets below the
    44px minimum while leaving the reclaimed height unused. --bnav-fab-lift also
    stays fixed: the cradle path was drawn against 22px, and reducing the lift
